@@ -1,11 +1,11 @@
-import type { Pack } from './types';
+import type { Pack, NoteSrc } from './types';
 
-export const esReise: Pack = {
+const raw: Pack = {
   id: 'es-reise',
   lang: 'es',
   title: 'Reise-Alltag Spanien',
-  level: 'A2–B1',
-  version: 2,
+  level: 'A1–B1',
+  version: 3,
   notes: [
     // Ankommen & unterwegs
     { id: 'es-r001', topic: 'Ankommen', text: '¿Dónde está la parada de taxis?', de: 'Wo ist der Taxistand?', cloze: 'la parada de taxis' },
@@ -230,3 +230,14 @@ export const esReise: Pack = {
 
   ],
 };
+
+const A1 = new Set(['es-r001', 'es-r007', 'es-r008', 'es-r011', 'es-r019', 'es-r020', 'es-r022', 'es-r025', 'es-r029', 'es-r036', 'es-r040', 'es-r044', 'es-r048', 'es-r050', 'es-r052', 'es-r053', 'es-r054', 'es-r058', 'es-r064', 'es-r065', 'es-r072', 'es-r073', 'es-r076', 'es-r111', 'es-r117', 'es-r176', 'es-r178', 'es-r180']);
+const B1 = new Set(['es-r062', 'es-r120', 'es-r122', 'es-r143', 'es-r145', 'es-r146', 'es-r172', 'es-r173', 'es-r115', 'es-r116']);
+const A2_GRAM = new Set(['es-r134', 'es-r135', 'es-r139', 'es-r140', 'es-r141', 'es-r142', 'es-r144']);
+function levelOf(n: NoteSrc) {
+  if (A1.has(n.id)) return 'A1';
+  if (B1.has(n.id)) return 'B1';
+  if (/Subjuntivo|por\/para|Pronomen|Vergangenheit|Zukunft/.test(n.topic) && !A2_GRAM.has(n.id)) return 'B1';
+  return 'A2';
+}
+export const esReise: Pack = { ...raw, notes: raw.notes.map(n => ({ ...n, level: levelOf(n), kind: 'sentence' as const })) };

@@ -1,5 +1,5 @@
 import { fsrs, generatorParameters, Rating, State, type Grade } from 'ts-fsrs';
-import { db, getSettings, uid, type CardRow, type CardType } from './db';
+import { db, getSettings, uid, levelRank, type CardRow, type CardType } from './db';
 import { scheduleSync } from './sync';
 
 const hasSR = () => 'SpeechRecognition' in window || 'webkitSpeechRecognition' in window;
@@ -28,7 +28,7 @@ export function startOfDay(d = new Date()) { const x = new Date(d); x.setHours(4
 
 export async function newIntroducedToday(lang: Lang) {
   const t = startOfDay();
-  return db.cards.where('lang').equals(lang).filter(c => (c.introduced ?? 0) >= t).count();
+  return db.cards.where('lang').equals(lang).filter(c => (c.type === 'cloze' || c.type === 'rule') && (c.introduced ?? 0) >= t).count();
 }
 
 export async function reviewsToday(lang?: Lang) {
@@ -45,15 +45,22 @@ export async function buildQueue(lang: Lang): Promise<CardRow[]> {
   const left = Math.max(0, s[lang].newPerDay - await newIntroducedToday(lang));
   const notesSeenToday = new Set<string>();
   const fresh: CardRow[] = [];
-  for (const c of all.filter(c => c.fsrs.state === State.New).sort((a, b) => a.id.localeCompare(b.id))) {
-    if (c.type !== 'cloze') { fresh.push(c); continue; }
-    if (fresh.filter(x => x.type === 'cloze').length >= left) continue;
-    fresh.push(c);
+  const notes = new Map((await db.notes.where('lang').equals(lang).toArray()).map(n => [n.id, n]));
+  const key = (c: CardRow) => { const n = notes.get(c.noteId); return levelRank(n?.level) * 10 + (n?.order ?? 0); };
+  const ruleState = (ruleId?: string) => ruleId ? all.find(x => x.id === `${ruleId}:rule`) : undefined;
+  const picked = new Set<string>();
+  let entries = 0;
+  for (const c of all.filter(c => c.fsrs.state === State.New).sort((a, b) => key(a) - key(b) || a.id.localeCompare(b.id))) {
+    if (c.type !== 'cloze' && c.type !== 'rule') { fresh.push(c); continue; }
+    if (entries >= left) continue;
+    const r = ruleState(notes.get(c.noteId)?.rule);
+    if (r && r.fsrs.state === State.New && !picked.has(r.id)) continue;
+    fresh.push(c); picked.add(c.id); entries++;
   }
   // Geschwister nicht am selben Tag
   const reviewedToday = new Set((await db.reviews.where('ts').aboveOrEqual(startOfDay()).toArray()).map(r => r.cardId.split(':')[0]));
-  const freshOk = fresh.filter(c => c.type === 'cloze' || !reviewedToday.has(c.noteId)).filter(c => {
-    if (c.type === 'cloze') return true;
+  const freshOk = fresh.filter(c => c.type === 'cloze' || c.type === 'rule' || !reviewedToday.has(c.noteId)).filter(c => {
+    if (c.type === 'cloze' || c.type === 'rule') return true;
     if (notesSeenToday.has(c.noteId)) return false;
     notesSeenToday.add(c.noteId); return true;
   });
@@ -78,6 +85,19 @@ export async function nextLearning(lang: Lang) {
   return Math.min(...all.map(c => +c.fsrs.due));
 }
 
+let lastUndo: { card: CardRow; rid: string; sibs: CardRow[] } | null = null;
+export const canUndo = () => !!lastUndo;
+export async function undoLast() {
+  if (!lastUndo) return;
+  const u = lastUndo; lastUndo = null;
+  await db.transaction('rw', db.cards, db.reviews, async () => {
+    await db.cards.put({ ...u.card, updated: Date.now() });
+    for (const s of u.sibs) await db.cards.put({ ...s, updated: Date.now() });
+    await db.reviews.where('rid').equals(u.rid).delete();
+  });
+  scheduleSync();
+}
+
 export async function answer(card: CardRow, grade: Grade, info: { auto?: string; answer?: string; ms?: number; hint?: boolean }) {
   const s = await getSettings();
   const f = scheduler(s.retention);
@@ -85,9 +105,12 @@ export async function answer(card: CardRow, grade: Grade, info: { auto?: string;
   const wasNew = card.fsrs.state === State.New;
   const res = f.next(card.fsrs, now, grade);
   const upd: CardRow = { ...card, fsrs: res.card, updated: Date.now(), introduced: wasNew ? Date.now() : card.introduced };
+  const rid = uid();
+  const sibsBefore = await db.cards.where('noteId').equals(card.noteId).filter(c => c.id !== card.id).toArray();
+  lastUndo = { card, rid, sibs: sibsBefore };
   await db.transaction('rw', db.cards, db.reviews, async () => {
     await db.cards.put(upd);
-    await db.reviews.add({ rid: uid(), synced: 0, cardId: card.id, lang: card.lang, ts: Date.now(), rating: grade, ...info });
+    await db.reviews.add({ rid, synced: 0, cardId: card.id, lang: card.lang, ts: Date.now(), rating: grade, ...info });
     // Lückenkarte im Langzeit-Modus -> Übersetzungskarten freischalten
     const chain: Partial<Record<CardType, CardType[]>> = { cloze: ['produce', 'recognize'], produce: ['dictation', 'speak'] };
     if (chain[card.type] && res.card.state === State.Review) {

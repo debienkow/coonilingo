@@ -9,6 +9,11 @@ export interface NoteSrc {
   clozeVariants?: string[];
   hint?: string;
   topic: string;
+  kind?: 'sentence' | 'rule' | 'drill';
+  level?: string;
+  rule?: string;
+  cue?: string;
+  order?: number;
 }
 
 export interface Pack {

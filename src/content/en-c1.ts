@@ -1,11 +1,11 @@
 import type { Pack } from './types';
 
-export const enC1: Pack = {
+const raw: Pack = {
   id: 'en-c1-chunks',
   lang: 'en',
   title: 'C1: Chunks & falsche Freunde',
   level: 'C1',
-  version: 2,
+  version: 3,
   notes: [
     { id: 'en-c001', topic: 'Arbeit', text: 'We need to take that into account.', de: 'Das müssen wir berücksichtigen.', cloze: 'take that into account', variants: ['We have to take that into account.'] },
     { id: 'en-c002', topic: 'Falsche Freunde', text: 'Eventually, we found a solution.', de: 'Schließlich haben wir eine Lösung gefunden.', cloze: 'Eventually', variants: ['In the end, we found a solution.'], hint: '„eventually“ = schließlich, irgendwann – nicht „eventuell“ (= possibly).' },
@@ -32,5 +32,80 @@ export const enC1: Pack = {
     { id: 'en-c023', topic: 'Redewendungen', text: "It's a no-brainer.", de: 'Da muss man nicht lange überlegen.', cloze: 'no-brainer' },
     { id: 'en-c024', topic: 'Redewendungen', text: "We'll cross that bridge when we come to it.", de: 'Darum kümmern wir uns, wenn es so weit ist.', cloze: 'cross that bridge' },
     { id: 'en-c025', topic: 'Grammatik', text: 'I have been working here since 2019.', de: 'Ich arbeite seit 2019 hier.', cloze: 'have been working', variants: ["I've been working here since 2019."], hint: '„seit“ + andauernd → Present Perfect (Progressive), nicht Present.' },
+    // Arbeit & Meetings
+    { id: 'en-c026', topic: 'Arbeit', text: "Let's put this on the agenda for Monday.", de: 'Lass uns das für Montag auf die Tagesordnung setzen.', cloze: 'on the agenda' },
+    { id: 'en-c027', topic: 'Arbeit', text: 'Could you loop me in on that email thread?', de: 'Kannst du mich bei dem Mailverlauf in CC nehmen?', cloze: 'loop me in', variants: ['Could you cc me on that email thread?'] },
+    { id: 'en-c028', topic: 'Arbeit', text: "I'll follow up with them tomorrow.", de: 'Ich hake morgen bei ihnen nach.', cloze: 'follow up with', variants: ['I will follow up with them tomorrow.'] },
+    { id: 'en-c029', topic: 'Arbeit', text: 'We need to prioritize the launch over the redesign.', de: 'Wir müssen den Launch vor dem Redesign priorisieren.', cloze: 'prioritize the launch over' },
+    { id: 'en-c030', topic: 'Arbeit', text: 'The deadline has been pushed back to March.', de: 'Die Frist wurde auf März verschoben.', cloze: 'pushed back', variants: ['The deadline has been moved to March.', 'The deadline was pushed back to March.'], hint: 'push back = nach hinten verschieben; move up = vorziehen.' },
+    { id: 'en-c031', topic: 'Arbeit', text: "I don't have the bandwidth for another project right now.", de: 'Für ein weiteres Projekt habe ich gerade keine Kapazitäten.', cloze: 'the bandwidth' },
+    { id: 'en-c032', topic: 'Arbeit', text: "Let's take this offline.", de: 'Lass uns das außerhalb des Meetings besprechen.', cloze: 'take this offline' },
+    { id: 'en-c033', topic: 'Arbeit', text: 'Can we get everyone on the same page?', de: 'Können wir alle auf denselben Stand bringen?', cloze: 'on the same page' },
+    { id: 'en-c034', topic: 'Arbeit', text: 'Please let me know if you have any questions.', de: 'Melde dich gern, falls du Fragen hast.', cloze: 'let me know', variants: ["Please let me know if you've got any questions."] },
+    { id: 'en-c035', topic: 'Arbeit', text: 'I just wanted to check in on the status of the proposal.', de: 'Ich wollte nur kurz nach dem Stand des Angebots fragen.', cloze: 'check in on' },
+    { id: 'en-c036', topic: 'Arbeit', text: 'We closed the deal last week.', de: 'Wir haben den Deal letzte Woche abgeschlossen.', cloze: 'closed the deal' },
+    { id: 'en-c037', topic: 'Arbeit', text: "That's beyond the scope of this project.", de: 'Das geht über den Rahmen dieses Projekts hinaus.', cloze: 'beyond the scope' },
+
+    // Phrasal Verbs
+    { id: 'en-c038', topic: 'Phrasal Verbs', text: "I'll look into it.", de: 'Ich kümmere mich darum und schaue es mir an.', cloze: 'look into', variants: ['I will look into it.'] },
+    { id: 'en-c039', topic: 'Phrasal Verbs', text: 'We ran out of time.', de: 'Uns ist die Zeit ausgegangen.', cloze: 'ran out of' },
+    { id: 'en-c040', topic: 'Phrasal Verbs', text: 'Can you fill me in on what I missed?', de: 'Kannst du mich auf den Stand bringen, was ich verpasst habe?', cloze: 'fill me in' },
+    { id: 'en-c041', topic: 'Phrasal Verbs', text: 'They turned down our offer.', de: 'Sie haben unser Angebot abgelehnt.', cloze: 'turned down', variants: ['They rejected our offer.', 'They declined our offer.'] },
+    { id: 'en-c042', topic: 'Phrasal Verbs', text: "Let's figure it out together.", de: 'Lass es uns gemeinsam herausfinden.', cloze: 'figure it out' },
+    { id: 'en-c043', topic: 'Phrasal Verbs', text: 'The idea really caught on.', de: 'Die Idee hat sich richtig durchgesetzt.', cloze: 'caught on' },
+    { id: 'en-c044', topic: 'Phrasal Verbs', text: "I can't put up with this noise any longer.", de: 'Ich halte diesen Lärm nicht länger aus.', cloze: 'put up with' },
+    { id: 'en-c045', topic: 'Phrasal Verbs', text: 'She came up with a great idea.', de: 'Sie hatte eine tolle Idee.', cloze: 'came up with' },
+    { id: 'en-c046', topic: 'Phrasal Verbs', text: "Don't give up yet.", de: 'Gib noch nicht auf.', cloze: 'give up' },
+    { id: 'en-c047', topic: 'Phrasal Verbs', text: 'We need to cut back on expenses.', de: 'Wir müssen bei den Ausgaben sparen.', cloze: 'cut back on', variants: ['We need to cut down on expenses.'] },
+
+    // Kollokationen
+    { id: 'en-c048', topic: 'Kollokationen', text: 'We made a lot of progress today.', de: 'Wir sind heute gut vorangekommen.', cloze: 'made a lot of progress', hint: 'make progress – nicht „do progress“.' },
+    { id: 'en-c049', topic: 'Kollokationen', text: 'Could you do me a favor?', de: 'Kannst du mir einen Gefallen tun?', cloze: 'do me a favor', hint: 'AmE: favor; BrE: favour.' },
+    { id: 'en-c050', topic: 'Kollokationen', text: 'She took a lot of risks early on.', de: 'Sie ist am Anfang viele Risiken eingegangen.', cloze: 'took a lot of risks' },
+    { id: 'en-c051', topic: 'Kollokationen', text: 'We had a heated discussion about it.', de: 'Wir hatten eine heftige Diskussion darüber.', cloze: 'heated discussion', clozeVariants: [], hint: 'heated discussion – nicht „heavy“.' },
+    { id: 'en-c052', topic: 'Kollokationen', text: 'He paid close attention to the details.', de: 'Er hat sehr genau auf die Details geachtet.', cloze: 'paid close attention' },
+    { id: 'en-c053', topic: 'Kollokationen', text: "There's a strong chance it will rain.", de: 'Es wird sehr wahrscheinlich regnen.', cloze: 'strong chance', variants: ["There's a good chance it will rain."], clozeVariants: ['good chance'] },
+    { id: 'en-c054', topic: 'Kollokationen', text: 'I need to catch up on some sleep.', de: 'Ich muss etwas Schlaf nachholen.', cloze: 'catch up on' },
+    { id: 'en-c055', topic: 'Kollokationen', text: "Let's raise this issue at the next meeting.", de: 'Lass uns das Thema beim nächsten Meeting ansprechen.', cloze: 'raise this issue', variants: ["Let's bring this up at the next meeting."] },
+
+    // Register: locker vs. formell
+    { id: 'en-c056', topic: 'Register', text: 'We would like to inquire about your availability.', de: 'Wir möchten uns nach Ihrer Verfügbarkeit erkundigen.', cloze: 'inquire about', hint: 'Formell; locker wäre „ask about“. AmE: inquire, BrE auch: enquire.' },
+    { id: 'en-c057', topic: 'Register', text: 'Please find the attached report.', de: 'Anbei der Bericht.', cloze: 'find the attached', variants: ["I've attached the report.", 'Attached is the report.'] },
+    { id: 'en-c058', topic: 'Register', text: 'I appreciate your patience.', de: 'Danke für Ihre Geduld.', cloze: 'appreciate your patience', variants: ['Thank you for your patience.'] },
+    { id: 'en-c059', topic: 'Register', text: 'Sorry for the late reply.', de: 'Entschuldige die späte Antwort.', cloze: 'late reply', variants: ['Sorry for the delayed response.', 'Sorry for getting back to you so late.'] },
+    { id: 'en-c060', topic: 'Register', text: 'Feel free to reach out anytime.', de: 'Melde dich jederzeit gern.', cloze: 'reach out', variants: ['Feel free to get in touch anytime.'] },
+    { id: 'en-c061', topic: 'Register', text: 'We regret to inform you that the event has been canceled.', de: 'Leider müssen wir Ihnen mitteilen, dass die Veranstaltung abgesagt wurde.', cloze: 'regret to inform you', hint: 'AmE: canceled; BrE: cancelled.' },
+
+    // Falsche Freunde
+    { id: 'en-c062', topic: 'Falsche Freunde', text: 'Can you give me a receipt?', de: 'Können Sie mir eine Quittung geben?', cloze: 'receipt', hint: '„Rezept“ (Kochen) = recipe, (Arzt) = prescription.' },
+    { id: 'en-c063', topic: 'Falsche Freunde', text: 'He is very sensitive to criticism.', de: 'Er ist sehr empfindlich gegenüber Kritik.', cloze: 'sensitive', hint: '„sensibel“ = sensitive; „sensible“ = vernünftig.' },
+    { id: 'en-c064', topic: 'Falsche Freunde', text: "That's a very sensible decision.", de: 'Das ist eine sehr vernünftige Entscheidung.', cloze: 'sensible' },
+    { id: 'en-c065', topic: 'Falsche Freunde', text: 'Can I borrow your phone?', de: 'Kann ich mir dein Handy leihen?', cloze: 'borrow', hint: 'borrow = sich leihen, lend = (aus)leihen an jemanden.' },
+    { id: 'en-c066', topic: 'Falsche Freunde', text: 'The chef recommended the fish.', de: 'Der Koch hat den Fisch empfohlen.', cloze: 'chef', hint: '„Chef“ (Vorgesetzter) = boss.' },
+    { id: 'en-c067', topic: 'Falsche Freunde', text: 'I have to undergo surgery next week.', de: 'Ich muss mich nächste Woche operieren lassen.', cloze: 'undergo surgery', variants: ['I have to have surgery next week.'], hint: 'Medizinische „Operation“ = surgery; „operation“ meint meist Betrieb oder Einsatz.' },
+    { id: 'en-c068', topic: 'Falsche Freunde', text: 'Where can I get a cell phone charger?', de: 'Wo bekomme ich ein Handyladegerät?', cloze: 'cell phone', hint: '„Handy“ = cell phone (AmE) / mobile (BrE).' },
+    { id: 'en-c069', topic: 'Falsche Freunde', text: 'We had an appointment with our lawyer.', de: 'Wir hatten einen Termin bei unserem Anwalt.', cloze: 'an appointment', variants: ['We had a meeting with our lawyer.'], hint: '„Termin“ = appointment (oder deadline bei Fristen) – „term“ heißt Semester oder Begriff.' },
+
+    // Redewendungen
+    { id: 'en-c070', topic: 'Redewendungen', text: "Let's not beat around the bush.", de: 'Reden wir nicht um den heißen Brei herum.', cloze: 'beat around the bush' },
+    { id: 'en-c071', topic: 'Redewendungen', text: "It's a piece of cake.", de: 'Das ist ein Kinderspiel.', cloze: 'a piece of cake' },
+    { id: 'en-c072', topic: 'Redewendungen', text: "I'm keeping my fingers crossed for you.", de: 'Ich drücke dir die Daumen.', cloze: 'keeping my fingers crossed' },
+    { id: 'en-c073', topic: 'Redewendungen', text: "That's the last straw.", de: 'Das bringt das Fass zum Überlaufen.', cloze: 'the last straw' },
+    { id: 'en-c074', topic: 'Redewendungen', text: 'He hit the nail on the head.', de: 'Er hat den Nagel auf den Kopf getroffen.', cloze: 'hit the nail on the head' },
+    { id: 'en-c075', topic: 'Redewendungen', text: "Let's play it by ear.", de: 'Lass uns spontan entscheiden.', cloze: 'play it by ear' },
+    { id: 'en-c076', topic: 'Redewendungen', text: "Don't get your hopes up.", de: 'Mach dir keine allzu großen Hoffnungen.', cloze: 'get your hopes up' },
+    { id: 'en-c077', topic: 'Redewendungen', text: 'Better safe than sorry.', de: 'Vorsicht ist besser als Nachsicht.', cloze: 'safe than sorry' },
+
+    // Grammatik C1
+    { id: 'en-c078', topic: 'Grammatik', text: 'If I had known, I would have called you.', de: 'Wenn ich es gewusst hätte, hätte ich dich angerufen.', cloze: 'had known', hint: 'Third conditional: if + past perfect, would have + Partizip.' },
+    { id: 'en-c079', topic: 'Grammatik', text: 'Never have I seen such a mess.', de: 'So ein Chaos habe ich noch nie gesehen.', cloze: 'Never have I seen', variants: ["I've never seen such a mess."], hint: 'Inversion nach verneinenden Adverbien (never, rarely, not only).' },
+    { id: 'en-c080', topic: 'Grammatik', text: "I'd rather you didn't tell anyone.", de: 'Mir wäre lieber, du würdest es niemandem erzählen.', cloze: "you didn't tell", hint: '„would rather + Person“ + Past.' },
+    { id: 'en-c081', topic: 'Grammatik', text: "It's high time we updated the website.", de: 'Es ist höchste Zeit, dass wir die Website aktualisieren.', cloze: 'updated', hint: '„It\u2019s high time“ + Past Simple.' },
+    { id: 'en-c082', topic: 'Grammatik', text: 'I suggest that he take a break.', de: 'Ich schlage vor, dass er eine Pause macht.', cloze: 'take', variants: ['I suggest he take a break.', 'I suggest that he should take a break.'], hint: 'Subjunctive (AmE häufig): suggest that he take – ohne -s.' },
+    { id: 'en-c083', topic: 'Grammatik', text: 'By the time we arrived, the meeting had already started.', de: 'Als wir ankamen, hatte das Meeting schon angefangen.', cloze: 'had already started' },
+    { id: 'en-c084', topic: 'Grammatik', text: "I'm used to getting up early.", de: 'Ich bin es gewohnt, früh aufzustehen.', cloze: 'used to getting up', hint: 'be used to + -ing (gewohnt sein) ≠ used to + Infinitiv (früher immer).' },
+    { id: 'en-c085', topic: 'Grammatik', text: 'Not only did we finish on time, but we also stayed under budget.', de: 'Wir waren nicht nur pünktlich fertig, sondern blieben auch unter dem Budget.', cloze: 'Not only did we finish' },
   ],
 };
+
+export const enC1: Pack = { ...raw, notes: raw.notes.map(n => ({ ...n, level: n.level ?? 'C1', kind: 'sentence' as const })) };

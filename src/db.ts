@@ -3,10 +3,11 @@ import { createEmptyCard, type Card as FCard } from 'ts-fsrs';
 import type { Lang, NoteSrc, Pack } from './content/types';
 import { esReise } from './content/es-reise';
 import { enC1 } from './content/en-c1';
+import { esGrammatik } from './content/es-grammatik';
 
-export type CardType = 'cloze' | 'produce' | 'recognize' | 'dictation' | 'speak';
+export type CardType = 'cloze' | 'produce' | 'recognize' | 'dictation' | 'speak' | 'rule';
 
-export interface Note extends NoteSrc { lang: Lang; packId: string; level?: string; extraVariants?: string[]; extraUpdated?: number; }
+export interface Note extends NoteSrc { lang: Lang; packId: string; extraVariants?: string[]; extraUpdated?: number; }
 export interface CardRow {
   id: string; noteId: string; lang: Lang; type: CardType;
   unlocked: boolean; introduced?: number;
@@ -47,7 +48,9 @@ class CooniDB extends Dexie {
 export const uid = () => (crypto.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36));
 export const db = new CooniDB();
 
-export const PACKS: Pack[] = [esReise, enC1];
+export const PACKS: Pack[] = [esReise, esGrammatik, enC1];
+export const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+export const levelRank = (l?: string) => { const i = LEVELS.indexOf(l ?? ''); return i < 0 ? 2 : i; };
 
 export const defaultSettings: Settings = {
   id: 'main',
@@ -67,13 +70,15 @@ export async function syncPacks() {
     const cur = (await db.meta.get(key))?.value as number | undefined;
     if (cur === p.version) continue;
     await db.transaction('rw', db.notes, db.cards, db.meta, async () => {
-      for (const n of p.notes) {
+      const len = p.notes.length;
+      for (const [idx, n] of p.notes.entries()) {
         const old = await db.notes.get(n.id);
-        await db.notes.put({ ...n, lang: p.lang, packId: p.id, level: p.level, extraVariants: old?.extraVariants, extraUpdated: old?.extraUpdated });
-        for (const type of ['cloze', 'produce', 'recognize', 'dictation', 'speak'] as CardType[]) {
+        await db.notes.put({ ...n, kind: n.kind ?? 'sentence', level: n.level ?? p.level, order: idx / len, lang: p.lang, packId: p.id, extraVariants: old?.extraVariants, extraUpdated: old?.extraUpdated });
+        const types: CardType[] = n.kind === 'rule' ? ['rule'] : n.kind === 'drill' ? ['cloze'] : ['cloze', 'produce', 'recognize', 'dictation', 'speak'];
+        for (const type of types) {
           const id = `${n.id}:${type}`;
           if (!(await db.cards.get(id))) {
-            await db.cards.put({ id, noteId: n.id, lang: p.lang, type, unlocked: type === 'cloze', fsrs: createEmptyCard(new Date()), updated: 0 });
+            await db.cards.put({ id, noteId: n.id, lang: p.lang, type, unlocked: type === 'cloze' || type === 'rule', fsrs: createEmptyCard(new Date()), updated: 0 });
           }
         }
       }
