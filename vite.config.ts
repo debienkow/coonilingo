@@ -3,7 +3,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 const now = new Date();
 const p = (n: number) => String(n).padStart(2, '0');
-const build = `0.5.1 · ${p(now.getDate())}.${p(now.getMonth() + 1)}.${now.getFullYear()} ${p(now.getHours())}:${p(now.getMinutes())}`;
+const build = `0.6 · ${p(now.getDate())}.${p(now.getMonth() + 1)}.${now.getFullYear()} ${p(now.getHours())}:${p(now.getMinutes())}`;
 
 export default defineConfig({
   base: '/coonilingo/',

@@ -25,3 +25,6 @@ export interface Pack {
   version: number;
   notes: NoteSrc[];
 }
+
+export type StoryLine = [string, string] | string;
+export interface Story { id: string; lang: Lang; level: string; title: string; de: string; grammar?: string[]; lines: StoryLine[]; words: Record<string, string>; }

@@ -4,7 +4,8 @@ import { scheduleSync } from './sync';
 
 const hasSR = () => 'SpeechRecognition' in window || 'webkitSpeechRecognition' in window;
 const hasTTS = () => 'speechSynthesis' in window;
-import type { Lang } from './content/types';
+import type { Lang, Story } from './content/types';
+import { STORIES, storyOf } from './content/geschichten';
 
 export { Rating };
 
@@ -48,13 +49,16 @@ export async function buildQueue(lang: Lang): Promise<CardRow[]> {
   const notesSeenToday = new Set<string>();
   const fresh: CardRow[] = [];
   const notes = new Map((await db.notes.where('lang').equals(lang).toArray()).map(n => [n.id, n]));
-  const key = (c: CardRow) => { const n = notes.get(c.noteId); return (c.deprio ? 1000 : 0) + levelRank(n?.level) * 10 + (n?.order ?? 0); };
+  const readSet = new Set((await db.reads.toArray()).map(r => r.id));
+  const key = (c: CardRow) => { const n = notes.get(c.noteId); const st = storyOf(c.noteId, n?.rule); return (c.deprio ? 1e6 : 0) + (st ? 1000 + st.idx : levelRank(n?.level) * 10 + (n?.order ?? 0)); };
   const ruleState = (ruleId?: string) => ruleId ? all.find(x => x.id === `${ruleId}:rule`) : undefined;
   const picked = new Set<string>();
   let entries = 0;
   for (const c of all.filter(c => c.fsrs.state === State.New).sort((a, b) => key(a) - key(b) || a.id.localeCompare(b.id))) {
     if (c.type !== 'cloze' && c.type !== 'rule') { fresh.push(c); continue; }
     if (entries >= left) continue;
+    const st = storyOf(c.noteId, notes.get(c.noteId)?.rule);
+    if (st && !readSet.has(st.story)) continue;
     const r = ruleState(notes.get(c.noteId)?.rule);
     if (r && r.fsrs.state === State.New && !picked.has(r.id)) continue;
     fresh.push(c); picked.add(c.id); entries++;
@@ -163,3 +167,18 @@ export function human(ms: number) {
   return `${(d / 365).toFixed(1).replace('.', ',')} J`;
 }
 
+
+// Geschichten
+export interface StoryState { story: Story; locked: number; open: number; read: boolean; }
+export async function storyStates(lang: Lang): Promise<StoryState[]> {
+  const readSet = new Set((await db.reads.toArray()).map(r => r.id));
+  const notes = new Map((await db.notes.where('lang').equals(lang).toArray()).map(n => [n.id, n]));
+  const fresh = await db.cards.where('lang').equals(lang).filter(c => (c.type === 'cloze' || c.type === 'rule') && c.fsrs.state === State.New && !c.parked).toArray();
+  const cnt = new Map<string, number>();
+  for (const c of fresh) { const st = storyOf(c.noteId, notes.get(c.noteId)?.rule); if (st) cnt.set(st.story, (cnt.get(st.story) ?? 0) + 1); }
+  return STORIES.filter(s => s.lang === lang).map(s => { const read = readSet.has(s.id); const n = cnt.get(s.id) ?? 0; return { story: s, read, locked: read ? 0 : n, open: read ? n : 0 }; });
+}
+export async function nextStory(lang: Lang) {
+  const all = await storyStates(lang);
+  return { next: all.find(x => !x.read && x.locked > 0), backlog: all.reduce((a, x) => a + x.open, 0) };
+}
