@@ -14,6 +14,7 @@ export interface NoteSrc {
   rule?: string;
   cue?: string;
   order?: number;
+  wish?: string;
 }
 
 export interface Pack {

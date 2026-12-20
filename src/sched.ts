@@ -8,8 +8,10 @@ import type { Lang } from './content/types';
 
 export { Rating };
 
+let customW: number[] | undefined;
+export function setWeights(w?: number[]) { customW = w; }
 export function scheduler(retention = 0.9) {
-  return fsrs(generatorParameters({ request_retention: retention, enable_fuzz: true, enable_short_term: true, learning_steps: ['1m', '10m'], relearning_steps: ['10m'] }));
+  return fsrs(generatorParameters({ ...(customW ? { w: customW } : {}), request_retention: retention, enable_fuzz: true, enable_short_term: true, learning_steps: ['1m', '10m'], relearning_steps: ['10m'] }));
 }
 
 export function fach(c: CardRow): number {

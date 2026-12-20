@@ -1,4 +1,5 @@
-import { db } from './db';
+import { State } from 'ts-fsrs';
+import { db, type CardRow } from './db';
 import { startOfDay, fach } from './sched';
 import type { Lang } from './content/types';
 
@@ -63,7 +64,28 @@ export const levelStart = (n: number) => 50 * n * (n - 1);
 export async function xpInfo() {
   let total = 0, today = 0; const t = startOfDay();
   await db.reviews.each(r => { const x = r.xp ?? (r.rating >= 3 ? 10 : r.rating === 2 ? 6 : 2); total += x; if (r.ts >= t) today += x; });
+  await db.reads.each(r => { total += 20; if (r.ts >= t) today += 20; });
   let level = 1; while (levelStart(level + 1) <= total) level++;
   const from = levelStart(level), to = levelStart(level + 1);
   return { total, today, level, into: total - from, need: to - from, pct: (total - from) / (to - from) };
+}
+
+// Schwachstellen: Themen mit der niedrigsten Trefferquote (60 Tage)
+export async function weakTopics(lang: Lang) {
+  const since = Date.now() - 60 * 86400000;
+  const revs = await db.reviews.where('ts').above(since).filter(r => r.lang === lang).toArray();
+  const notes = new Map((await db.notes.where('lang').equals(lang).toArray()).map(n => [n.id, n]));
+  const g = new Map<string, { n: number; ok: number }>();
+  for (const r of revs) {
+    const topic = notes.get(r.cardId.split(':')[0])?.topic; if (!topic) continue;
+    const x = g.get(topic) ?? { n: 0, ok: 0 }; x.n++; if (r.rating >= 3) x.ok++; g.set(topic, x);
+  }
+  return [...g.entries()].filter(([, x]) => x.n >= 5).map(([topic, x]) => ({ topic, rate: x.ok / x.n, n: x.n }))
+    .filter(t => t.rate < .85).sort((a, b) => a.rate - b.rate).slice(0, 3);
+}
+export async function weakCards(lang: Lang, max = 15): Promise<CardRow[]> {
+  const topics = new Set((await weakTopics(lang)).map(t => t.topic));
+  const notes = new Map((await db.notes.where('lang').equals(lang).toArray()).map(n => [n.id, n]));
+  const cards = await db.cards.where('lang').equals(lang).filter(c => c.unlocked && !c.parked && c.fsrs.state !== State.New && topics.has(notes.get(c.noteId)?.topic ?? '')).toArray();
+  return cards.sort((a, b) => a.fsrs.stability - b.fsrs.stability).slice(0, max);
 }

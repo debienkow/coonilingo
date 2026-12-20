@@ -1,15 +1,16 @@
-/*! CooniLingo v0.4 (20.12.2026) */
+/*! CooniLingo v0.5 (20.12.2026) */
 import '@fontsource-variable/bricolage-grotesque';
 import '@fontsource/atkinson-hyperlegible/400.css';
 import '@fontsource/atkinson-hyperlegible/700.css';
 import './style.css';
 import { State } from 'ts-fsrs';
-import { db, syncPacks, getSettings, saveSettings, exportAll, importAll, uid, type CardRow, type Note, type Settings } from './db';
-import { buildQueue, counts, answer, fach, FACH_NAMEN, previewIntervals, reviewsToday, nextLearning, human, Rating, undoLast, canUndo, parkNote, deprioNote } from './sched';
+import { db, syncPacks, getSettings, saveSettings, exportAll, importAll, uid, addMined, type CardRow, type Note, type Settings, type Wish } from './db';
+import { TEXTE } from './content/texte';
+import { buildQueue, counts, answer, fach, FACH_NAMEN, previewIntervals, reviewsToday, nextLearning, human, Rating, undoLast, canUndo, parkNote, deprioNote, setWeights } from './sched';
 import { check, applyShorthand, type CheckRes } from './check';
 import { speak, canSpeak } from './tts';
 import { initSync, onSyncChange, currentUser, login, logout, syncNow, lastSync, syncError, isBusy, scheduleSync } from './sync';
-import { streakInfo, weekInfo, rank, heatmap, RANKS, MIN_PORTION, xpInfo } from './stats';
+import { streakInfo, weekInfo, rank, heatmap, RANKS, MIN_PORTION, xpInfo, weakTopics, weakCards } from './stats';
 import { probesByLevel, notesOfLevel, markKnown } from './placement';
 import type { Lang } from './content/types';
 
@@ -32,9 +33,12 @@ window.addEventListener('hashchange', route);
 let learning = false;
 async function route() {
   const [v, a] = location.hash.slice(1).split('/');
-  learning = v === 'lernen' || v === 'einstufung';
+  learning = v === 'lernen' || v === 'einstufung' || v === 'fehler' || (v === 'lesen' && !!a);
   document.body.classList.toggle('focus', learning);
   if (v === 'lernen' && (a === 'es' || a === 'en')) return learn(a);
+  if (v === 'fehler' && (a === 'es' || a === 'en')) return learn(a, true);
+  if (v === 'sammeln') return sammeln();
+  if (v === 'lesen') return a ? reader(a) : lesen();
   if (v === 'einstufung' && (a === 'es' || a === 'en')) return placement(a);
   if (v === 'kasten') return kasten();
   if (v === 'einstellungen') return settingsView();
@@ -44,7 +48,7 @@ onSyncChange(() => { if (!learning) route(); });
 
 function nav(active: string) {
   const item = (v: string, icon: string, label: string) => `<a href="#${v}" class="${active === v ? 'on' : ''}"><span>${icon}</span>${label}</a>`;
-  return `<nav class="tabbar">${item('', '🏠', 'Heute')}${item('kasten', '🗃️', 'Kasten')}${item('einstellungen', '⚙️', 'Einstellungen')}</nav>`;
+  return `<nav class="tabbar">${item('', '🏠', 'Heute')}${item('lesen', '📖', 'Lesen')}${item('sammeln', '📝', 'Sammeln')}${item('kasten', '🗃️', 'Kasten')}${item('einstellungen', '⚙️', 'Mehr')}</nav>`;
 }
 
 async function syncLine() {
@@ -108,13 +112,17 @@ async function placementHint() {
 }
 
 // Lernen
-async function learn(lang: Lang) {
+async function learn(lang: Lang, fehler = false) {
   const s = await getSettings();
-  let queue = await buildQueue(lang);
+  setWeights(s.fsrsW);
+  const custom = fehler ? await weakCards(lang) : null;
+  let queue = custom ?? await buildQueue(lang);
   const startLen = Math.max(1, queue.length);
   let done = 0, xpRound = 0;
+  const doneIds = new Set<string>();
   const next = async () => {
-    queue = await buildQueue(lang);
+    if (custom) { const ids = custom.map(c => c.id); queue = (await db.cards.bulkGet(ids)).filter((c: CardRow | undefined): c is CardRow => !!c && !doneIds.has(c.id)); }
+    else queue = await buildQueue(lang);
     if (!queue.length) return finished();
     const card = queue[0];
     const note = (await db.notes.get(card.noteId))!;
@@ -126,7 +134,7 @@ async function learn(lang: Lang) {
     const st = await streakInfo();
     const xp = await xpInfo();
     app.innerHTML = `<div class="done"><img src="${LOGO}" class="logo-big stamp" alt="">
-      <h2>${done ? 'Runde geschafft' : 'Alles erledigt'}</h2>
+      <h2>${done ? (custom ? 'Fehlerrunde geschafft' : 'Runde geschafft') : 'Alles erledigt'}</h2>
       <p>${done ? `${done} ${done === 1 ? 'Karte' : 'Karten'} · <b class="gold">+${xpRound} XP</b>` : 'Gerade ist nichts fällig.'}</p>
       <div class="xpbar wide"><i style="width:${Math.round(xp.pct * 100)}%"></i></div><p class="muted">Level ${xp.level} · noch ${xp.need - xp.into} XP bis Level ${xp.level + 1}</p>
       ${st.todayDone ? `<p>🔥 ${st.n} ${st.n === 1 ? 'Tag' : 'Tage'} in Folge</p>` : `<p class="muted">Noch ${MIN_PORTION} Karten heute für deinen Streak.</p>`}
@@ -196,6 +204,7 @@ async function learn(lang: Lang) {
   const rateAndGo = async (card: CardRow, g: number, info: any) => {
     buzz(g === Rating.Again ? [30, 40, 30] : 15);
     const r = await answer(card, g as any, info);
+    doneIds.add(card.id);
     done++; xpRound += r.xp; floatXp(r.xp);
     undoToast(async () => { await undoLast(); done--; xpRound -= r.xp; next(); });
     next();
@@ -436,6 +445,7 @@ async function kasten() {
     html += `<section class="panel"><div class="panel-head"><h2>${LANG[l].flag} ${LANG[l].name}</h2><span class="rank">${r.icon} ${r.name}</span></div>
     <div class="box5">${[1, 2, 3, 4, 5].map(f => `<div class="slot f${f}"><div class="stack-v"><i style="height:${Math.round(n[f] / max * 100)}%"></i></div><b>${n[f]}</b><small>${FACH_NAMEN[f]}</small></div>`).join('')}</div>
     <div class="ranks">${RANKS.map((x, i) => `<span class="${i <= r.idx ? 'got' : ''}" title="${x[1]} ab ${x[0]} sicheren Karten">${x[2]}</span>`).join('')}</div>
+    ${await weakPanel(l)}
     <p class="muted small">${r.sure} sichere Karten in Fach 4–5${r.next ? `, noch ${r.next.left} bis ${r.next.name}` : ''}. ${cards.filter(c => c.fsrs.state === State.New && c.unlocked && !c.parked).length} neue Karten warten.</p></section>`;
   }
   const parked = await db.cards.filter(c => !!c.parked && (c.type === 'cloze' || c.type === 'rule')).toArray();
@@ -450,7 +460,92 @@ async function kasten() {
     <div class="stats"><div><b>${xp.total}</b><small>XP gesamt</small></div><div><b>${st.n}</b><small>Tage in Folge</small></div><div><b>${st.freezes}</b><small>Schutztage</small></div></div>
     <p class="muted small">Ein Tag zählt ab ${MIN_PORTION} Karten. Für je 7 Tage am Stück gibt es einen Schutztag (höchstens 3).</p></section>`;
   app.innerHTML = `<header class="pagehead"><h1>Karteikasten</h1></header><main class="page">${html}</main>${nav('kasten')}`;
+  app.querySelectorAll<HTMLButtonElement>('[data-fehler]').forEach(b => b.onclick = () => go('fehler', b.dataset.fehler));
   app.querySelectorAll<HTMLButtonElement>('[data-unpark]').forEach(b => b.onclick = async () => { await parkNote(b.dataset.unpark!, false); toast('Zurückgeholt'); kasten(); });
+}
+
+async function weakPanel(l: Lang) {
+  const w = await weakTopics(l);
+  if (!w.length) return '';
+  return `<div class="weak"><b>Schwachstellen</b>${w.map((t: { topic: string; rate: number }) => `<div class="weak-row"><span>${esc(t.topic)}</span><div class="meter"><i style="width:${Math.round(t.rate * 100)}%"></i></div><small>${Math.round(t.rate * 100)} %</small></div>`).join('')}
+    <button class="btn ghost" data-fehler="${l}">🎯 Fehlerrunde starten</button></div>`;
+}
+
+// Sammelbox
+async function sammeln() {
+  const all = (await db.wishes.orderBy('ts').reverse().toArray()).filter(w => !w.deleted);
+  const open = all.filter(w => w.status === 'offen'), doneW = all.filter(w => w.status === 'umgesetzt');
+  const KIND: Record<Wish['kind'], [string, string]> = { satz: ['Satz', 'z. B. „Kann ich mit Karte zahlen?“'], situation: ['Situation', 'z. B. „Ich möchte mit dem Bus fahren.“'], frage: ['Frage', 'z. B. „Wie sage ich, dass mir etwas nicht schmeckt?“'] };
+  const li = (w: Wish) => `<li><span><span class="tag">${KIND[w.kind][0]}</span> ${esc(w.text)}<small class="muted">${w.langs.map(l => LANG[l].flag).join(' ')}${w.note ? ' · ' + esc(w.note) : ''}</small></span>${w.status === 'offen' ? `<button class="icon" data-del="${w.id}" aria-label="Löschen">✕</button>` : '<span class="ok">✓</span>'}</li>`;
+  app.innerHTML = `<header class="pagehead"><h1>Sammeln</h1><p class="sub">Notiere, was du im Alltag sagen oder verstehen möchtest. Claude macht daraus geprüfte Karten.</p></header>
+    <main class="page">
+      <section class="panel">
+        <div class="seg">${(Object.keys(KIND) as Wish['kind'][]).map((k, i) => `<label><input type="radio" name="kind" value="${k}" ${i === 0 ? 'checked' : ''}><span>${KIND[k][0]}</span></label>`).join('')}</div>
+        <textarea id="wtext" rows="2" placeholder="${KIND.satz[1]}" lang="de"></textarea>
+        <input id="wnote" class="field" placeholder="Notiz für Claude (optional), z. B. „eher locker“">
+        <div class="langs"><label><input type="checkbox" value="es" checked> 🇪🇸 Spanisch</label><label><input type="checkbox" value="en"> 🇺🇸 Englisch</label></div>
+        <button class="btn primary" id="wsave">Speichern</button>
+      </section>
+      <section class="panel"><div class="panel-head"><h2>Offen (${open.length})</h2>${open.length ? '<button class="chip" id="wcopy">Für Claude kopieren</button>' : ''}</div>
+        ${open.length ? `<ul class="bench">${open.map(li).join('')}</ul>` : '<p class="muted">Noch nichts gesammelt.</p>'}
+        <p class="muted small">Wenn genug zusammengekommen ist, sag Claude einfach „Sammelbox abarbeiten“. Fertige Einträge werden hier automatisch abgehakt.</p></section>
+      ${doneW.length ? `<section class="panel"><h2>Umgesetzt (${doneW.length})</h2><ul class="bench">${doneW.slice(0, 40).map(li).join('')}</ul></section>` : ''}
+    </main>${nav('sammeln')}`;
+  const ta = document.getElementById('wtext') as HTMLTextAreaElement;
+  app.querySelectorAll<HTMLInputElement>('input[name=kind]').forEach(r => r.onchange = () => { ta.placeholder = KIND[r.value as Wish['kind']][1]; });
+  document.getElementById('wsave')!.onclick = async () => {
+    const text = ta.value.trim(); if (!text) { ta.classList.add('shake'); setTimeout(() => ta.classList.remove('shake'), 400); return; }
+    const kind = (app.querySelector<HTMLInputElement>('input[name=kind]:checked')!.value) as Wish['kind'];
+    const langs = [...app.querySelectorAll<HTMLInputElement>('.langs input:checked')].map(i => i.value as Lang);
+    const note = (document.getElementById('wnote') as HTMLInputElement).value.trim();
+    await db.wishes.put({ id: uid().slice(0, 10), text, kind, langs: langs.length ? langs : ['es'], note: note || undefined, ts: Date.now(), updated: Date.now(), status: 'offen' });
+    scheduleSync(); toast('Gespeichert'); sammeln();
+  };
+  app.querySelectorAll<HTMLButtonElement>('[data-del]').forEach(b => b.onclick = async () => { await db.wishes.update(b.dataset.del!, { deleted: true, updated: Date.now() }); scheduleSync(); sammeln(); });
+  document.getElementById('wcopy')?.addEventListener('click', async () => {
+    const txt = 'CooniLingo – Sammelbox\n' + open.map(w => `- [${w.id}] (${KIND[w.kind][0]}; ${w.langs.join('+')}) ${w.text}${w.note ? ` – Notiz: ${w.note}` : ''}`).join('\n');
+    try { await navigator.clipboard.writeText(txt); toast('Kopiert'); } catch { toast('Kopieren nicht möglich'); }
+  });
+}
+
+// Lesen
+async function lesen() {
+  const read = new Set((await db.reads.toArray()).map(r => r.id));
+  const block = (l: Lang) => `<section class="panel"><h2>${LANG[l].flag} ${LANG[l].name}</h2><ul class="texts">${TEXTE.filter(t => t.lang === l).map(t => `<li><a href="#lesen/${t.id}"><span class="tag">${t.level}</span><b>${esc(t.title)}</b><small class="muted">${t.sentences.length} Sätze</small>${read.has(t.id) ? '<span class="ok">✓</span>' : ''}</a></li>`).join('')}</ul></section>`;
+  app.innerHTML = `<header class="pagehead"><h1>Lesen</h1><p class="sub">Tippe auf ein Wort für die Bedeutung. Sätze, die du behalten willst, kommen mit „Satz merken“ in deinen Kasten.</p></header>
+    <main class="page">${block('es')}${block('en')}</main>${nav('lesen')}`;
+}
+
+async function reader(id: string) {
+  const t = TEXTE.find(x => x.id === id); if (!t) return go('lesen');
+  const strip = (w: string) => w.toLowerCase().replace(/[¿¡.,;:!?—«»"“”()]/g, '');
+  const tokens = (sent: string) => sent.split(/(\s+)/).map(w => /\s+/.test(w) ? w : `<span class="w">${esc(w)}</span>`).join('');
+  app.innerHTML = `<div class="learn ${t.lang}"><div class="lhead"><button class="icon" id="back" aria-label="Zurück">✕</button><h2>${esc(t.title)}</h2><span class="tag">${t.level}</span></div>
+    <article class="icard"><header><span>${LANG[t.lang].flag} Lesetext</span>${canSpeak() ? '<button class="chip" id="all">🔊 Alles vorlesen</button>' : ''}</header>
+    <div class="lines reading">${t.sentences.map(([src, de], i) => `<p class="sent" data-i="${i}">${tokens(src)} <button class="mini" data-de="${i}" aria-label="Übersetzung zeigen">DE</button></p><p class="de" id="de${i}" hidden>${esc(de)}</p>`).join('')}</div></article>
+    <div class="actions"><button class="btn primary" id="fin">Gelesen</button></div>
+    <div class="pop" id="pop" hidden></div></div>`;
+  document.getElementById('back')!.onclick = () => go('lesen');
+  document.getElementById('all')?.addEventListener('click', () => speak(t.sentences.map(x => x[0]).join(' '), t.lang));
+  app.querySelectorAll<HTMLButtonElement>('[data-de]').forEach(b => b.onclick = e => { e.stopPropagation(); const p = document.getElementById('de' + b.dataset.de)!; p.hidden = !p.hidden; });
+  const pop = document.getElementById('pop')!;
+  app.querySelectorAll<HTMLSpanElement>('.w').forEach(w => w.onclick = () => {
+    const i = +(w.closest('.sent') as HTMLElement).dataset.i!;
+    const [src, de] = t.sentences[i]; const word = strip(w.textContent ?? '');
+    const mean = t.words[word];
+    app.querySelectorAll('.w.on').forEach(x => x.classList.remove('on')); w.classList.add('on');
+    pop.hidden = false;
+    pop.innerHTML = `<div><b>${esc(w.textContent ?? '')}</b> ${mean ? `– ${esc(mean)}` : '<span class="muted">– steht nicht im Glossar</span>'}</div><p class="muted">${esc(de)}</p>
+      <div class="row">${canSpeak() ? '<button class="btn ghost" id="psay">🔊 Satz</button>' : ''}<button class="btn primary" id="pmine">Satz merken</button></div>`;
+    document.getElementById('psay')?.addEventListener('click', () => speak(src, t.lang));
+    document.getElementById('pmine')!.onclick = async () => {
+      const cloze = (w.textContent ?? '').replace(/[¿¡.,;:!?—«»"“”()]/g, '');
+      if ((await db.notes.where('packId').equals('mined').filter(n => n.text === src).count()) > 0) { toast('Schon im Kasten'); return; }
+      await addMined(t.lang, src.replace(/^—/, '').trim(), de.replace(/^„|“$/g, ''), cloze, t.level);
+      scheduleSync(); toast('Im Kasten – Lücke: ' + cloze); pop.hidden = true;
+    };
+  });
+  document.getElementById('fin')!.onclick = async () => { await db.reads.put({ id: t.id, ts: Date.now() }); scheduleSync(); floatXp(20); toast('Gelesen – +20 XP'); setTimeout(() => go('lesen'), 700); };
 }
 
 // Einstellungen
