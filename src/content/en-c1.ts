@@ -4,7 +4,8 @@ export const enC1: Pack = {
   id: 'en-c1-chunks',
   lang: 'en',
   title: 'C1: Chunks & falsche Freunde',
-  version: 1,
+  level: 'C1',
+  version: 2,
   notes: [
     { id: 'en-c001', topic: 'Arbeit', text: 'We need to take that into account.', de: 'Das müssen wir berücksichtigen.', cloze: 'take that into account', variants: ['We have to take that into account.'] },
     { id: 'en-c002', topic: 'Falsche Freunde', text: 'Eventually, we found a solution.', de: 'Schließlich haben wir eine Lösung gefunden.', cloze: 'Eventually', variants: ['In the end, we found a solution.'], hint: '„eventually“ = schließlich, irgendwann – nicht „eventuell“ (= possibly).' },

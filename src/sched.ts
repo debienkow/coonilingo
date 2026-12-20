@@ -1,5 +1,9 @@
 import { fsrs, generatorParameters, Rating, State, type Grade } from 'ts-fsrs';
-import { db, getSettings, type CardRow } from './db';
+import { db, getSettings, uid, type CardRow, type CardType } from './db';
+import { scheduleSync } from './sync';
+
+const hasSR = () => 'SpeechRecognition' in window || 'webkitSpeechRecognition' in window;
+const hasTTS = () => 'speechSynthesis' in window;
 import type { Lang } from './content/types';
 
 export { Rating };
@@ -36,7 +40,7 @@ export async function buildQueue(lang: Lang): Promise<CardRow[]> {
   const s = await getSettings();
   const now = Date.now();
   const ahead = now + 20 * 60 * 1000;
-  const all = await db.cards.where('lang').equals(lang).filter(c => c.unlocked).toArray();
+  const all = await db.cards.where('lang').equals(lang).filter(c => c.unlocked && (c.type !== 'speak' || (s.speakCards && hasSR())) && (c.type !== 'dictation' || hasTTS())).toArray();
   const due = all.filter(c => c.fsrs.state !== State.New && c.fsrs.due.getTime() <= now).sort((a, b) => +a.fsrs.due - +b.fsrs.due);
   const left = Math.max(0, s[lang].newPerDay - await newIntroducedToday(lang));
   const notesSeenToday = new Set<string>();
@@ -74,7 +78,7 @@ export async function nextLearning(lang: Lang) {
   return Math.min(...all.map(c => +c.fsrs.due));
 }
 
-export async function answer(card: CardRow, grade: Grade, info: { auto?: string; answer?: string; ms?: number }) {
+export async function answer(card: CardRow, grade: Grade, info: { auto?: string; answer?: string; ms?: number; hint?: boolean }) {
   const s = await getSettings();
   const f = scheduler(s.retention);
   const now = new Date();
@@ -83,16 +87,18 @@ export async function answer(card: CardRow, grade: Grade, info: { auto?: string;
   const upd: CardRow = { ...card, fsrs: res.card, updated: Date.now(), introduced: wasNew ? Date.now() : card.introduced };
   await db.transaction('rw', db.cards, db.reviews, async () => {
     await db.cards.put(upd);
-    await db.reviews.add({ cardId: card.id, lang: card.lang, ts: Date.now(), rating: grade, ...info });
+    await db.reviews.add({ rid: uid(), synced: 0, cardId: card.id, lang: card.lang, ts: Date.now(), rating: grade, ...info });
     // Lückenkarte im Langzeit-Modus -> Übersetzungskarten freischalten
-    if (card.type === 'cloze' && res.card.state === State.Review) {
-      for (const t of ['produce', 'recognize']) {
+    const chain: Partial<Record<CardType, CardType[]>> = { cloze: ['produce', 'recognize'], produce: ['dictation', 'speak'] };
+    if (chain[card.type] && res.card.state === State.Review) {
+      for (const t of chain[card.type]!) {
         const id = `${card.noteId}:${t}`;
         const sib = await db.cards.get(id);
         if (sib && !sib.unlocked) await db.cards.update(id, { unlocked: true, updated: Date.now() });
       }
     }
   });
+  scheduleSync();
   return upd;
 }
 
@@ -114,10 +120,3 @@ export function human(ms: number) {
   return `${(d / 365).toFixed(1).replace('.', ',')} J`;
 }
 
-export async function streak() {
-  const days = new Set((await db.reviews.toArray()).map(r => startOfDay(new Date(r.ts))));
-  let n = 0; let d = startOfDay();
-  if (!days.has(d)) d -= 86400000;
-  while (days.has(d)) { n++; d -= 86400000; }
-  return { n, today: days.has(startOfDay()) };
-}

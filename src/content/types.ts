@@ -15,6 +15,7 @@ export interface Pack {
   id: string;
   lang: Lang;
   title: string;
+  level: string;
   version: number;
   notes: NoteSrc[];
 }
