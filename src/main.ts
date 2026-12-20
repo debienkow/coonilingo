@@ -1,14 +1,16 @@
-/*! CooniLingo v0.3 (20.12.2026) */
+/*! CooniLingo v0.4 (20.12.2026) */
+import '@fontsource-variable/bricolage-grotesque';
+import '@fontsource/atkinson-hyperlegible/400.css';
+import '@fontsource/atkinson-hyperlegible/700.css';
 import './style.css';
 import { State } from 'ts-fsrs';
 import { db, syncPacks, getSettings, saveSettings, exportAll, importAll, uid, type CardRow, type Note, type Settings } from './db';
-import { buildQueue, counts, answer, fach, FACH_NAMEN, previewIntervals, reviewsToday, nextLearning, human, Rating } from './sched';
+import { buildQueue, counts, answer, fach, FACH_NAMEN, previewIntervals, reviewsToday, nextLearning, human, Rating, undoLast, canUndo, parkNote, deprioNote } from './sched';
 import { check, applyShorthand, type CheckRes } from './check';
 import { speak, canSpeak } from './tts';
 import { initSync, onSyncChange, currentUser, login, logout, syncNow, lastSync, syncError, isBusy, scheduleSync } from './sync';
-import { streakInfo, weekInfo, rank, heatmap, RANKS, MIN_PORTION } from './stats';
+import { streakInfo, weekInfo, rank, heatmap, RANKS, MIN_PORTION, xpInfo } from './stats';
 import { probesByLevel, notesOfLevel, markKnown } from './placement';
-import { undoLast, canUndo } from './sched';
 import type { Lang } from './content/types';
 
 const app = document.getElementById('app')!;
@@ -30,21 +32,27 @@ window.addEventListener('hashchange', route);
 let learning = false;
 async function route() {
   const [v, a] = location.hash.slice(1).split('/');
-  learning = v === 'lernen';
+  learning = v === 'lernen' || v === 'einstufung';
+  document.body.classList.toggle('focus', learning);
   if (v === 'lernen' && (a === 'es' || a === 'en')) return learn(a);
-  if (v === 'kasten') return kasten();
   if (v === 'einstufung' && (a === 'es' || a === 'en')) return placement(a);
+  if (v === 'kasten') return kasten();
   if (v === 'einstellungen') return settingsView();
   return home();
 }
 onSyncChange(() => { if (!learning) route(); });
 
+function nav(active: string) {
+  const item = (v: string, icon: string, label: string) => `<a href="#${v}" class="${active === v ? 'on' : ''}"><span>${icon}</span>${label}</a>`;
+  return `<nav class="tabbar">${item('', '🏠', 'Heute')}${item('kasten', '🗃️', 'Kasten')}${item('einstellungen', '⚙️', 'Einstellungen')}</nav>`;
+}
+
 async function syncLine() {
   const u = currentUser();
-  if (!u) return `<button class="cloud off" id="login">☁️ Anmelden, um geräteübergreifend zu lernen</button>`;
+  if (!u) return `<button class="cloud off" id="login">☁️ Mit Google anmelden – Lernstand auf allen Geräten</button>`;
   const err = await syncError(); const ls = await lastSync();
   const t = ls ? new Date(ls).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '–';
-  return `<button class="cloud ${err ? 'err' : ''}" id="sync">${isBusy() ? '⏳ synchronisiere …' : err ? '⚠️ Sync-Fehler – tippen für neuen Versuch' : `☁️ synchronisiert ${t}`}</button>`;
+  return `<button class="cloud ${err ? 'err' : ''}" id="sync">${isBusy() ? '⏳ Synchronisiere …' : err ? '⚠️ Sync fehlgeschlagen – tippen zum Wiederholen' : `☁️ Synchronisiert um ${t}`}</button>`;
 }
 function bindSync() {
   document.getElementById('login')?.addEventListener('click', () => login().catch(e => toast('Anmeldung fehlgeschlagen: ' + (e?.code ?? e))));
@@ -56,41 +64,55 @@ async function home() {
   const s = await getSettings();
   const st = await streakInfo();
   const wk = await weekInfo(s.weeklyDays);
-  let tiles = '';
+  const xp = await xpInfo();
+  let decks = '';
   for (const l of ['es', 'en'] as Lang[]) {
     const c = await counts(l); const done = await reviewsToday(l); const goal = s[l].dailyGoal;
     const pct = Math.min(100, Math.round(done / goal * 100)); const r = await rank(l);
-    tiles += `<button class="tile ${s[l].active ? '' : 'paused'}" data-lang="${l}">
-      <div class="tile-head"><span class="flag">${LANG[l].flag}</span><b>${LANG[l].name}</b>${s[l].active ? '' : '<span class="pill">pausiert</span>'}<span class="rank">${r.icon} ${r.name}</span></div>
-      <div class="tile-nums"><span><b>${c.due}</b> fällig</span><span><b>${c.fresh}</b> neu</span></div>
-      <div class="bar"><i style="width:${pct}%"></i></div>
-      <div class="tile-foot"><span>${done} / ${goal} heute</span><span>${r.next ? `noch ${r.next.left} sichere bis ${r.next.name}` : 'höchster Rang'}</span></div></button>`;
+    decks += `<button class="deck ${l} ${s[l].active ? '' : 'paused'}" data-lang="${l}">
+      <div class="deck-top"><span class="flag">${LANG[l].flag}</span><span class="deck-name">${LANG[l].name}</span><span class="rank">${r.icon} ${r.name}</span></div>
+      <div class="deck-nums"><div><b>${c.due}</b><small>fällig</small></div><div><b>${c.fresh}</b><small>neu</small></div><div class="go">${c.due + c.fresh ? 'Lernen' : s[l].active ? 'Fertig ✓' : 'Pausiert'}</div></div>
+      <div class="meter"><i style="width:${pct}%"></i></div>
+      <div class="deck-foot"><span>${done} von ${goal} Karten heute</span><span>${r.next ? `${r.next.left} bis ${r.next.name}` : 'Höchster Rang'}</span></div></button>`;
   }
-  const dots = wk.days.map((d, i) => `<span class="dot ${d.ok ? 'ok' : d.future ? 'fut' : ''}" title="${'MDMDFSS'[i]}">${'MDMDFSS'[i]}</span>`).join('');
-  const streakTxt = st.n ? `🔥 ${st.n} ${st.n === 1 ? 'Tag' : 'Tage'}${st.todayDone ? '' : ' · heute noch offen'}` : 'Schön, dass du da bist.';
+  const dots = wk.days.map((d, i) => `<i class="${d.ok ? 'ok' : d.future ? 'fut' : ''}">${'MDMDFSS'[i]}</i>`).join('');
   app.innerHTML = `
-    <header class="top"><img src="${LOGO}" alt="Coonie" class="logo"><div><h1>CooniLingo</h1><p class="sub">${streakTxt}${st.freezes ? ` · 🛡️ ${st.freezes}` : ''}</p></div></header>
-    <main class="stack">
-      <div class="week"><span class="muted small">Woche ${wk.done}/${wk.target}</span>${dots}</div>
-      ${tiles}
+    <header class="hero">
+      <div class="avatar" style="--p:${xp.pct}"><img src="${LOGO}" alt="Coonie"><span class="lvl">${xp.level}</span></div>
+      <div class="hero-txt"><h1>CooniLingo</h1>
+        <div class="xpbar"><i style="width:${Math.round(xp.pct * 100)}%"></i></div>
+        <p class="sub">Level ${xp.level} · ${xp.into}/${xp.need} XP · heute +${xp.today}</p></div>
+      <div class="flame ${st.todayDone ? 'lit' : ''}"><b>${st.n}</b><small>🔥${st.freezes ? ` 🛡️${st.freezes}` : ''}</small></div>
+    </header>
+    <main class="page">
+      <div class="week"><span>Diese Woche ${wk.done}/${wk.target}</span><div class="dots">${dots}</div></div>
+      ${decks}
       ${await placementHint()}
-      <div class="row"><button class="ghost" id="toKasten">🗃️ Karteikasten</button><button class="ghost" id="toSet">⚙️ Einstellungen</button></div>
       ${await syncLine()}
-      ${installEvt && !standalone() ? '<button class="primary" id="install">📲 CooniLingo installieren</button>' : ''}
-    </main>`;
-  app.querySelectorAll<HTMLButtonElement>('.tile').forEach(b => b.onclick = () => go('lernen', b.dataset.lang));
-  document.getElementById('toKasten')!.onclick = () => go('kasten');
-  document.getElementById('toSet')!.onclick = () => go('einstellungen');
+      ${installEvt && !standalone() ? '<button class="btn primary" id="install">📲 CooniLingo installieren</button>' : ''}
+    </main>${nav('')}`;
+  app.querySelectorAll<HTMLButtonElement>('.deck').forEach(b => b.onclick = () => go('lernen', b.dataset.lang));
   app.querySelectorAll<HTMLButtonElement>('[data-place]').forEach(b => b.onclick = () => go('einstufung', b.dataset.place));
   document.getElementById('install')?.addEventListener('click', async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; home(); });
   bindSync();
+}
+
+async function placementHint() {
+  let out = '';
+  for (const l of ['es', 'en'] as Lang[]) {
+    const reviewed = await db.reviews.where('lang').equals(l).count();
+    const done = (await db.meta.get('placed:' + l))?.value;
+    if (!done && reviewed < 30) out += `<button class="hintcard" data-place="${l}"><b>🧭 Einstufung ${LANG[l].name}</b><span>5–15 Minuten. Stufe für Stufe ab A1 – was du schon kannst, überspringst du.</span></button>`;
+  }
+  return out;
 }
 
 // Lernen
 async function learn(lang: Lang) {
   const s = await getSettings();
   let queue = await buildQueue(lang);
-  let done = 0;
+  const startLen = Math.max(1, queue.length);
+  let done = 0, xpRound = 0;
   const next = async () => {
     queue = await buildQueue(lang);
     if (!queue.length) return finished();
@@ -102,33 +124,50 @@ async function learn(lang: Lang) {
   const finished = async () => {
     const nl = await nextLearning(lang);
     const st = await streakInfo();
-    app.innerHTML = `<div class="done"><img src="${LOGO}" class="logo big stamp" alt=""><h2>${done ? 'Stark gemacht!' : 'Alles erledigt'}</h2>
-      <p>${done ? `${done} ${done === 1 ? 'Karte' : 'Karten'} in dieser Runde.` : 'Gerade ist nichts fällig.'}</p>
+    const xp = await xpInfo();
+    app.innerHTML = `<div class="done"><img src="${LOGO}" class="logo-big stamp" alt="">
+      <h2>${done ? 'Runde geschafft' : 'Alles erledigt'}</h2>
+      <p>${done ? `${done} ${done === 1 ? 'Karte' : 'Karten'} · <b class="gold">+${xpRound} XP</b>` : 'Gerade ist nichts fällig.'}</p>
+      <div class="xpbar wide"><i style="width:${Math.round(xp.pct * 100)}%"></i></div><p class="muted">Level ${xp.level} · noch ${xp.need - xp.into} XP bis Level ${xp.level + 1}</p>
       ${st.todayDone ? `<p>🔥 ${st.n} ${st.n === 1 ? 'Tag' : 'Tage'} in Folge</p>` : `<p class="muted">Noch ${MIN_PORTION} Karten heute für deinen Streak.</p>`}
       ${nl ? `<p class="muted">Nächster Lernschritt in ${human(nl - Date.now())}.</p>` : ''}
-      <button class="primary" id="home">Zur Übersicht</button></div>`;
+      <button class="btn primary" id="home">Zurück zur Übersicht</button></div>`;
     if (done) confetti();
     document.getElementById('home')!.onclick = () => go('');
   };
 
-  const shell = (card: CardRow, body: string) => `
-    <div class="learn"><div class="lhead"><button class="icon" id="back" aria-label="Zurück">←</button>
-      <span class="ltitle">${LANG[lang].flag} ${TYPE_LABEL[card.type]}</span>
-      <span class="pill">Fach ${fach(card)}</span><span class="muted">${queue.length}</span></div>
-      <article class="card">${body}</article></div>`;
-  const audioBtns = () => canSpeak() ? `<div class="audio"><button class="icon" id="say" aria-label="Vorlesen">🔊</button><button class="icon" id="slow" aria-label="Langsam vorlesen">🐢</button></div>` : '';
-  const bindCommon = (note: Note) => {
+  const shell = (card: CardRow, body: string, foot = '') => `
+    <div class="learn ${lang}"><div class="lhead"><button class="icon" id="back" aria-label="Lernen beenden">✕</button>
+      <div class="progress"><i style="width:${Math.min(100, Math.round(done / (done + queue.length || startLen) * 100))}%"></i></div>
+      <button class="icon" id="menu" aria-label="Kartenoptionen">⋯</button></div>
+      <article class="icard"><header><span>${LANG[lang].flag} ${TYPE_LABEL[card.type]}</span><span class="fach">Fach ${fach(card)}</span></header>
+      <div class="lines">${body}</div></article>${foot}
+      <div class="menu" id="menubox" hidden>
+        <button data-m="later">⏭️ Hinten anstellen<small>Kommt nach allen anderen verfügbaren Karten</small></button>
+        <button data-m="park">🪑 Auf die Wartebank<small>Pausiert, bis du ihn im Karteikasten zurückholst</small></button>
+        <button data-m="report">🚩 Fehler melden<small>Satz oder Übersetzung stimmt nicht</small></button>
+      </div></div>`;
+  const audioBtns = () => canSpeak() ? `<div class="audio"><button class="chip" id="say">🔊 Anhören</button><button class="chip" id="slow">🐢 Langsam</button></div>` : '';
+  const bindCommon = (card: CardRow, note: Note) => {
     document.getElementById('back')!.onclick = () => go('');
     document.getElementById('say')?.addEventListener('click', () => speak(note.text, lang));
     document.getElementById('slow')?.addEventListener('click', () => speak(note.text, lang, true));
+    const box = document.getElementById('menubox')!;
+    document.getElementById('menu')!.onclick = () => { box.hidden = !box.hidden; };
+    box.querySelectorAll<HTMLButtonElement>('[data-m]').forEach(b => b.onclick = async () => {
+      box.hidden = true;
+      if (b.dataset.m === 'later') { await deprioNote(card.noteId); toast('Hinten angestellt'); next(); }
+      if (b.dataset.m === 'park') { await parkNote(card.noteId, true); toast('Auf der Wartebank – zurückholen im Karteikasten'); next(); }
+      if (b.dataset.m === 'report') reportSheet(note);
+    });
   };
 
   const intro = (card: CardRow, note: Note) => {
-    app.innerHTML = shell(card, `<div class="row-tags"><span class="badge">Neu</span>${note.level ? `<span class="pill">${note.level}</span>` : ''}<span class="pill">${esc(note.topic)}</span></div>
+    app.innerHTML = shell(card, `<div class="tags"><span class="tag new">Neu</span>${note.level ? `<span class="tag">${note.level}</span>` : ''}<span class="tag">${esc(note.topic)}</span></div>
       <p class="target">${esc(note.text)}</p><p class="de">${esc(note.de)}</p>
-      ${note.hint ? `<p class="hint">💡 ${esc(note.hint)}</p>` : ''}
-      ${audioBtns()}<button class="primary wide" id="go">Abfragen</button>`);
-    bindCommon(note);
+      ${note.hint ? `<p class="hint">💡 ${esc(note.hint)}</p>` : ''}${audioBtns()}`,
+      `<div class="actions"><button class="btn primary" id="go">Abfragen</button></div>`);
+    bindCommon(card, note);
     if (canSpeak()) speak(note.text, lang);
     const b = document.getElementById('go')!; b.onclick = () => ask(card, note); b.focus();
   };
@@ -137,18 +176,29 @@ async function learn(lang: Lang) {
     const isNew = card.fsrs.state === State.New;
     const show = (revealed: boolean) => {
       const iv = previewIntervals(card, s.retention);
-      app.innerHTML = shell(card, `<div class="row-tags">${isNew ? '<span class="badge">Neu</span>' : ''}<span class="pill">${note.level ?? ''}</span><span class="pill">${esc(note.topic)}</span></div>
+      app.innerHTML = shell(card, `<div class="tags">${isNew ? '<span class="tag new">Neu</span>' : ''}<span class="tag">${note.level ?? ''}</span><span class="tag">${esc(note.topic)}</span></div>
         <p class="target">${esc(note.text)}</p>
-        ${revealed ? `<div class="rule">${md(note.de)}</div>` : '<p class="muted">Erst selbst überlegen, dann aufdecken.</p>'}
-        ${!revealed ? '<button class="primary wide" id="rev">Erklärung zeigen</button>'
-          : isNew ? '<button class="primary wide" id="ok">Verstanden – üben</button>'
-          : `<div class="rates">${[[Rating.Again, 'Nochmal', 'again'], [Rating.Hard, 'Schwer', 'hard'], [Rating.Good, 'Gut', 'good'], [Rating.Easy, 'Leicht', 'easy']].map(([g, t, c]) => `<button class="rate ${c}" data-g="${g}"><b>${t}</b><small>${iv[g as number]}</small></button>`).join('')}</div>`}`);
-      document.getElementById('back')!.onclick = () => go('');
+        ${revealed ? `<div class="rule">${md(note.de)}</div>` : '<p class="muted">Erst selbst überlegen, dann aufdecken.</p>'}`,
+        `<div class="actions">${!revealed ? '<button class="btn primary" id="rev">Erklärung zeigen</button>'
+          : isNew ? '<button class="btn primary" id="ok">Verstanden – üben</button>'
+          : `<div class="rates">${rateBtns(iv, 0)}</div>`}</div>`);
+      bindCommon(card, note);
       document.getElementById('rev')?.addEventListener('click', () => show(true));
-      document.getElementById('ok')?.addEventListener('click', async () => { await answer(card, Rating.Good as any, {}); done++; next(); });
-      app.querySelectorAll<HTMLButtonElement>('.rate').forEach(b => b.onclick = async () => { await answer(card, +b.dataset.g! as any, {}); done++; next(); });
+      document.getElementById('ok')?.addEventListener('click', () => rateAndGo(card, Rating.Good, {}));
+      app.querySelectorAll<HTMLButtonElement>('.rate').forEach(b => b.onclick = () => rateAndGo(card, +b.dataset.g!, {}));
     };
     show(isNew);
+  };
+
+  const rateBtns = (iv: Record<number, string>, sug: number) => ([[Rating.Again, 'Nochmal', 'again'], [Rating.Hard, 'Schwer', 'hard'], [Rating.Good, 'Gut', 'good'], [Rating.Easy, 'Leicht', 'easy']] as [number, string, string][])
+    .map(([g, t, c]) => `<button class="rate ${c} ${g === sug ? 'sug' : ''}" data-g="${g}"><b>${t}</b><small>${iv[g]}</small></button>`).join('');
+
+  const rateAndGo = async (card: CardRow, g: number, info: any) => {
+    buzz(g === Rating.Again ? [30, 40, 30] : 15);
+    const r = await answer(card, g as any, info);
+    done++; xpRound += r.xp; floatXp(r.xp);
+    undoToast(async () => { await undoLast(); done--; xpRound -= r.xp; next(); });
+    next();
   };
 
   const expected = (card: CardRow, note: Note) => card.type === 'cloze' ? [note.cloze, ...(note.clozeVariants ?? [])] : [note.text, ...(note.variants ?? []), ...(note.extraVariants ?? [])];
@@ -159,23 +209,29 @@ async function learn(lang: Lang) {
     let prompt = '';
     if (card.type === 'cloze') {
       const i = note.text.indexOf(note.cloze);
-      prompt = `<p class="target">${esc(note.text.slice(0, i))}<span class="gap">${'_'.repeat(Math.max(4, note.cloze.length))}</span>${note.cue ? `<span class="cue">${esc(note.cue)}</span>` : ''}${esc(note.text.slice(i + note.cloze.length))}</p><p class="de">${esc(note.de)}</p>`;
+      prompt = `<p class="target">${esc(note.text.slice(0, i))}<span class="gap">${'\u00a0'.repeat(Math.max(6, note.cloze.length + 2))}</span>${note.cue ? `<span class="cue">${esc(note.cue)}</span>` : ''}${esc(note.text.slice(i + note.cloze.length))}</p><p class="de">${esc(note.de)}</p>`;
     } else if (card.type === 'produce' || card.type === 'speak') {
-      prompt = `<p class="de big">${esc(note.de)}</p>`;
+      prompt = `<p class="ask">Wie sagst du das auf ${LANG[lang].name}?</p><p class="target">${esc(note.de)}</p>`;
     } else if (card.type === 'dictation') {
-      prompt = `<p class="muted">Hör zu und schreib den Satz auf.</p>${audioBtns()}`;
+      prompt = `<p class="ask">Hör zu und schreib den Satz auf.</p>${audioBtns()}`;
     } else {
-      prompt = `<p class="target">${esc(note.text)}</p>${audioBtns()}`;
+      prompt = `<p class="ask">Was bedeutet das?</p><p class="target">${esc(note.text)}</p>${audioBtns()}`;
     }
-    const accents = lang === 'es' ? `<div class="accents">${['á', 'é', 'í', 'ó', 'ú', 'ü', 'ñ', '¿', '¡'].map(c => `<button tabindex="-1" data-c="${c}">${c}</button>`).join('')}<button tabindex="-1" data-shift="1">⇧</button></div>` : '';
-    let inputRow = '';
-    if (card.type === 'recognize') inputRow = `<textarea id="ans" rows="2" placeholder="Auf Deutsch (optional, nur für dich)" lang="de"></textarea><button class="primary wide" id="chk">Lösung zeigen</button>`;
-    else if (card.type === 'speak') inputRow = `<button class="mic" id="mic">🎙️<span>Antippen und auf ${LANG[lang].name} sagen</span></button><p class="heard muted" id="heard"></p>
-      <textarea id="ans" rows="2" placeholder="… oder tippen" lang="${lang}" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>${accents}<button class="primary wide" id="chk">Prüfen</button>`;
-    else inputRow = `<textarea id="ans" rows="${card.type === 'cloze' ? 1 : 3}" placeholder="${card.type === 'cloze' ? 'Lücke füllen' : 'Ganzen Satz schreiben'}" lang="${lang}" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
-         ${accents}<div class="row"><button class="ghost" id="hint">💡 Tipp</button><button class="primary" id="chk">Prüfen</button></div><p class="hintline" id="hintline"></p>`;
-    app.innerHTML = shell(card, prompt + inputRow);
-    bindCommon(note);
+    const accents = lang === 'es' ? `<div class="accents">${['á', 'é', 'í', 'ó', 'ú', 'ü', 'ñ', '¿', '¡'].map(c => `<button tabindex="-1" data-c="${c}">${c}</button>`).join('')}<button tabindex="-1" data-shift="1" aria-label="Großbuchstaben">⇧</button></div>` : '';
+    let field = '', actions = '';
+    if (card.type === 'recognize') {
+      field = `<textarea id="ans" rows="2" placeholder="Deine Übersetzung (optional)" lang="de"></textarea>`;
+      actions = `<button class="btn primary" id="chk">Lösung zeigen</button>`;
+    } else if (card.type === 'speak') {
+      field = `<button class="mic" id="mic">🎙️<span>Antippen und laut sagen</span></button><p class="heard" id="heard"></p>
+        <textarea id="ans" rows="2" placeholder="… oder tippen" lang="${lang}" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>`;
+      actions = `${accents}<button class="btn primary" id="chk">Prüfen</button>`;
+    } else {
+      field = `<textarea id="ans" rows="${card.type === 'cloze' ? 1 : 3}" placeholder="${card.type === 'cloze' ? 'Lücke füllen' : 'Ganzen Satz schreiben'}" lang="${lang}" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea><p class="hintline" id="hintline"></p>`;
+      actions = `${accents}<div class="row"><button class="btn ghost" id="hint">💡 Tipp</button><button class="btn primary" id="chk">Prüfen</button></div>`;
+    }
+    app.innerHTML = shell(card, prompt + field, `<div class="actions">${actions}</div>`);
+    bindCommon(card, note);
     if ((card.type === 'recognize' || card.type === 'dictation') && canSpeak()) speak(note.text, lang);
     const ta = document.getElementById('ans') as HTMLTextAreaElement;
     if (card.type !== 'speak') ta.focus();
@@ -191,13 +247,11 @@ async function learn(lang: Lang) {
       const p = ta.selectionStart; const r = applyShorthand(ta.value.slice(0, p));
       if (r !== null) { ta.value = r + ta.value.slice(p); ta.selectionStart = ta.selectionEnd = r.length; }
     });
-    // Tipp: Anfangsbuchstaben
     document.getElementById('hint')?.addEventListener('click', () => {
       usedHint = true;
       const target = card.type === 'cloze' ? note.cloze : note.text;
       document.getElementById('hintline')!.textContent = target.split(' ').map(w => w.replace(/^([¿¡]?.)(.*?)([.,!?]?)$/u, (_, a, b, c) => a + '·'.repeat(b.length) + c)).join(' ');
     });
-    // Sprechen
     let heard: string[] = [];
     document.getElementById('mic')?.addEventListener('click', () => {
       const rec = new SR(); rec.lang = lang === 'es' ? 'es-ES' : 'en-US'; rec.maxAlternatives = 5; rec.interimResults = false;
@@ -213,7 +267,7 @@ async function learn(lang: Lang) {
       if (!val) { ta.classList.add('shake'); setTimeout(() => ta.classList.remove('shake'), 400); return; }
       const cands = expected(card, note);
       let best = check(val, cands, lang, s.strictPunct);
-      for (const h of heard.slice(1)) { const r = check(h, cands, lang, s.strictPunct); if (r.verdict === 'correct' || (r.verdict === 'almost' && best.verdict === 'wrong')) { best = r; } }
+      for (const h of heard.slice(1)) { const r = check(h, cands, lang, s.strictPunct); if (r.verdict === 'correct' || (r.verdict === 'almost' && best.verdict === 'wrong')) best = r; }
       result(card, note, best, val, Date.now() - t0, usedHint);
     };
     document.getElementById('chk')!.onclick = submit;
@@ -225,42 +279,43 @@ async function learn(lang: Lang) {
     let sug = !res ? 0 : res.verdict === 'correct' ? Rating.Good : res.verdict === 'almost' ? Rating.Hard : Rating.Again;
     if (hint && sug === Rating.Good) sug = Rating.Hard;
     if (card.type === 'speak' && res?.verdict === 'almost') sug = Rating.Good;
-    const label = !res ? '' : res.verdict === 'correct' ? `<div class="verdict ok">✓ Richtig${hint ? ' (mit Tipp)' : ''}</div>` : res.verdict === 'almost' ? '<div class="verdict almost">≈ Fast richtig</div>' : '<div class="verdict bad">✗ Noch nicht</div>';
+    const v = res?.verdict ?? 'self';
+    const title = { correct: hint ? 'Richtig – mit Tipp' : 'Richtig!', almost: 'Fast richtig', wrong: 'Noch nicht', self: 'Wie gut wusstest du es?' }[v];
     const diff = res && res.verdict !== 'correct' ? `<p class="diff">${res.tokens.map(t => t.kind === 'missing' ? `<span class="t missing">${esc(t.expected!)}</span>` : `<span class="t ${t.kind}">${esc(t.word)}</span>`).join(' ')}</p>` : '';
-    const full = card.type === 'cloze' ? esc(note.text).replace(esc(note.cloze), `<mark>${esc(note.cloze)}</mark>`) : esc(note.text);
-    const btn = (g: number, t: string, cls: string) => `<button class="rate ${cls} ${g === sug ? 'sug' : ''}" data-g="${g}"><b>${t}</b><small>${iv[g]}</small></button>`;
-    const body = `${label}${diff}${res?.notes.length ? `<p class="notes">${res.notes.map(esc).join(' · ')}</p>` : ''}
-      ${card.type === 'recognize'
-        ? `<p class="target">${esc(note.text)}</p>${val ? `<p class="mine">Deine Version: ${esc(val)}</p>` : ''}<p class="de big">${esc(note.de)}</p>`
-        : `<p class="target">${card.type === 'cloze' ? full : `<mark>${full}</mark>`}</p><p class="de">${esc(note.de)}</p>`}
-      ${res && res.verdict !== 'correct' && res.best !== note.text && res.best !== note.cloze ? `<p class="muted">Passende Lösung: ${esc(res.best)}</p>` : ''}
-      ${note.hint ? `<p class="hint">💡 ${esc(note.hint)}</p>` : ''}
-      ${audioBtns()}
-      <div class="rates">${btn(Rating.Again, 'Nochmal', 'again')}${btn(Rating.Hard, 'Schwer', 'hard')}${btn(Rating.Good, 'Gut', 'good')}${btn(Rating.Easy, 'Leicht', 'easy')}</div>
-      <div class="row small">${res && res.verdict !== 'correct' && card.type !== 'cloze' ? '<button class="ghost" id="mine">Meine Antwort war richtig</button>' : ''}<button class="ghost" id="report">Melden</button></div>
-      <div class="report" id="repbox" hidden><p class="muted small">Was stimmt nicht?</p>
-        <div class="row small"><button class="ghost" data-k="unnatürlich">Klingt unnatürlich</button><button class="ghost" data-k="übersetzung">Übersetzung falsch</button><button class="ghost" data-k="sonstiges">Sonstiges</button></div>
-        <textarea id="reptext" rows="2" placeholder="Notiz (optional)"></textarea></div>`;
-    app.innerHTML = shell(card, body);
-    bindCommon(note);
+    const full = card.type === 'cloze' ? esc(note.text).replace(esc(note.cloze), `<mark>${esc(note.cloze)}</mark>`) : `<mark>${esc(note.text)}</mark>`;
+    const body = card.type === 'recognize'
+      ? `<p class="target">${esc(note.text)}</p>${val ? `<p class="mine">Deine Version: ${esc(val)}</p>` : ''}<p class="target de-strong">${esc(note.de)}</p>`
+      : `${diff}<p class="target">${full}</p><p class="de">${esc(note.de)}</p>${res && res.verdict !== 'correct' && res.best !== note.text && res.best !== note.cloze ? `<p class="muted">Passende Lösung: ${esc(res.best)}</p>` : ''}`;
+    app.innerHTML = shell(card, body + (note.hint ? `<p class="hint">💡 ${esc(note.hint)}</p>` : '') + audioBtns(),
+      `<div class="sheet ${v}"><div class="sheet-head"><b>${title}</b>${res?.notes.length ? `<small>${res.notes.map(esc).join(' · ')}</small>` : ''}</div>
+        <div class="rates">${rateBtns(iv, sug)}</div>
+        ${res && res.verdict !== 'correct' && card.type !== 'cloze' ? '<button class="linkbtn" id="mine">Meine Antwort war auch richtig</button>' : ''}</div>`);
+    bindCommon(card, note);
     if (canSpeak() && card.type !== 'recognize') speak(note.text, lang);
-    const rate = async (g: number) => { buzz(g === Rating.Again ? [30, 40, 30] : 15); await answer(card, g as any, { auto: res?.verdict, answer: val, ms, hint }); done++; undoToast(async () => { await undoLast(); done--; next(); }); next(); };
-    app.querySelectorAll<HTMLButtonElement>('.rate').forEach(b => b.onclick = () => rate(+b.dataset.g!));
+    app.querySelectorAll<HTMLButtonElement>('.rate').forEach(b => b.onclick = () => rateAndGo(card, +b.dataset.g!, { auto: res?.verdict, answer: val, ms, hint }));
     (app.querySelector<HTMLButtonElement>('.rate.sug') ?? app.querySelector<HTMLButtonElement>('.rate.good'))?.focus();
     document.getElementById('mine')?.addEventListener('click', async () => {
       await db.notes.update(note.id, { extraVariants: [...(note.extraVariants ?? []), val], extraUpdated: Date.now() });
       await db.reports.add({ rid: uid(), synced: 0, noteId: note.id, kind: 'variante', text: val, ts: Date.now() });
-      rate(Rating.Good);
-    });
-    document.getElementById('report')!.onclick = () => { document.getElementById('repbox')!.hidden = false; };
-    app.querySelectorAll<HTMLButtonElement>('#repbox [data-k]').forEach(b => b.onclick = async () => {
-      await db.reports.add({ rid: uid(), synced: 0, noteId: note.id, kind: b.dataset.k!, text: (document.getElementById('reptext') as HTMLTextAreaElement).value, ts: Date.now() });
-      document.getElementById('repbox')!.hidden = true; toast('Gemeldet – danke!'); scheduleSync();
+      rateAndGo(card, Rating.Good, { auto: res?.verdict, answer: val, ms, hint });
     });
   };
 
   if (!queue.length) return finished();
   next();
+}
+
+function reportSheet(note: Note) {
+  const d = document.createElement('div'); d.className = 'overlay';
+  d.innerHTML = `<div class="dialog"><h3>Was stimmt an diesem Satz nicht?</h3><p class="muted">${esc(note.text)}</p>
+    <div class="stack"><button class="btn ghost" data-k="unnatürlich">Klingt unnatürlich</button><button class="btn ghost" data-k="übersetzung">Übersetzung falsch</button><button class="btn ghost" data-k="sonstiges">Etwas anderes</button></div>
+    <textarea id="reptext" rows="2" placeholder="Notiz (optional)"></textarea><button class="linkbtn" id="cancel">Abbrechen</button></div>`;
+  document.body.appendChild(d);
+  d.querySelector<HTMLButtonElement>('#cancel')!.onclick = () => d.remove();
+  d.querySelectorAll<HTMLButtonElement>('[data-k]').forEach(b => b.onclick = async () => {
+    await db.reports.add({ rid: uid(), synced: 0, noteId: note.id, kind: b.dataset.k!, text: (d.querySelector('#reptext') as HTMLTextAreaElement).value, ts: Date.now() });
+    d.remove(); toast('Gemeldet – danke'); scheduleSync();
+  });
 }
 
 function insert(ta: HTMLTextAreaElement, c: string) {
@@ -269,8 +324,13 @@ function insert(ta: HTMLTextAreaElement, c: string) {
   ta.selectionStart = ta.selectionEnd = a + c.length; ta.focus();
 }
 function toast(t: string) {
+  document.querySelector('.toast')?.remove();
   const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d);
   setTimeout(() => d.remove(), 2600);
+}
+function floatXp(n: number) {
+  const d = document.createElement('div'); d.className = 'xpfloat'; d.textContent = `+${n} XP`; document.body.appendChild(d);
+  setTimeout(() => d.remove(), 1100);
 }
 function md(t: string) {
   const lines = esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split('\n');
@@ -283,21 +343,17 @@ function md(t: string) {
 }
 function buzz(p: number | number[]) { try { navigator.vibrate?.(p); } catch { /* */ } }
 function undoToast(fn: () => void) {
-  document.querySelector('.toast.undo')?.remove();
+  document.querySelector('.toast')?.remove();
   if (!canUndo()) return;
-  const d = document.createElement('div'); d.className = 'toast undo'; d.innerHTML = 'Bewertet <button>Rückgängig</button>';
+  const d = document.createElement('div'); d.className = 'toast'; d.innerHTML = 'Bewertet <button>Rückgängig</button>';
   d.querySelector('button')!.onclick = () => { d.remove(); fn(); };
   document.body.appendChild(d); setTimeout(() => d.remove(), 5000);
 }
-
-async function placementHint() {
-  let out = '';
-  for (const l of ['es', 'en'] as Lang[]) {
-    const reviewed = await db.reviews.where('lang').equals(l).count();
-    const done = (await db.meta.get('placed:' + l))?.value;
-    if (!done && reviewed < 30) out += `<button class="ghost place" data-place="${l}">🧭 Einstufung ${LANG[l].name} (5–15 Min) – Stufe für Stufe, Bekanntes überspringen</button>`;
-  }
-  return out;
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const c = document.createElement('div'); c.className = 'confetti';
+  c.innerHTML = Array.from({ length: 28 }, (_, i) => `<i style="left:${Math.random() * 100}%;animation-delay:${Math.random() * .4}s;background:${['#C8962E', '#22336B', '#E0574F', '#3E8E66', '#7FA2D6'][i % 5]}"></i>`).join('');
+  document.body.appendChild(c); setTimeout(() => c.remove(), 2200);
 }
 
 // Einstufung (Stufe für Stufe)
@@ -315,13 +371,13 @@ async function placement(lang: Lang) {
     if (i >= stage.probes.length) return endStage();
     const { note } = stage.probes[i];
     const k = note.text.indexOf(note.cloze);
-    app.innerHTML = `<div class="learn"><div class="lhead"><button class="icon" id="back">←</button><span class="ltitle">🧭 Einstufung ${LANG[lang].flag} · ${stage.level}</span><span class="muted">${count + 1}/${total}</span></div>
-      <div class="bar"><i style="width:${Math.round(count / total * 100)}%"></i></div>
-      <article class="card"><span class="pill">${esc(note.topic)}</span>
-      <p class="target">${esc(note.text.slice(0, k))}<span class="gap">${'_'.repeat(Math.max(4, note.cloze.length))}</span>${note.cue ? `<span class="cue">${esc(note.cue)}</span>` : ''}${esc(note.text.slice(k + note.cloze.length))}</p><p class="de">${esc(note.de)}</p>
-      <textarea id="ans" rows="1" placeholder="Lücke füllen – oder leer lassen" lang="${lang}" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
-      <div class="row"><button class="ghost" id="skip">Weiß ich nicht</button><button class="primary" id="chk">Weiter</button></div>
-      <p class="muted small" id="fb"></p></article></div>`;
+    app.innerHTML = `<div class="learn ${lang}"><div class="lhead"><button class="icon" id="back" aria-label="Einstufung beenden">✕</button>
+      <div class="progress"><i style="width:${Math.round(count / total * 100)}%"></i></div><span class="tag">${stage.level}</span></div>
+      <article class="icard"><header><span>🧭 Einstufung ${LANG[lang].flag}</span><span class="fach">${count + 1}/${total}</span></header><div class="lines">
+      <p class="target">${esc(note.text.slice(0, k))}<span class="gap">${'\u00a0'.repeat(Math.max(6, note.cloze.length + 2))}</span>${note.cue ? `<span class="cue">${esc(note.cue)}</span>` : ''}${esc(note.text.slice(k + note.cloze.length))}</p><p class="de">${esc(note.de)}</p>
+      <textarea id="ans" rows="1" placeholder="Lücke füllen" lang="${lang}" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
+      <p class="hintline" id="fb"></p></div></article>
+      <div class="actions"><div class="row"><button class="btn ghost" id="skip">Weiß ich nicht</button><button class="btn primary" id="chk">Weiter</button></div></div></div>`;
     document.getElementById('back')!.onclick = () => go('');
     const ta = document.getElementById('ans') as HTMLTextAreaElement; ta.focus();
     if (lang === 'es' && s.shorthand) ta.addEventListener('input', () => {
@@ -333,7 +389,7 @@ async function placement(lang: Lang) {
       const v = ta.value.trim(); if (!v) return next2(0);
       const r = check(v, [note.cloze, ...(note.clozeVariants ?? [])], lang, false);
       const ok = r.verdict === 'correct' ? 2 : r.verdict === 'almost' ? 1 : 0;
-      document.getElementById('fb')!.innerHTML = ok === 2 ? '✓' : `→ <b>${esc(note.cloze)}</b>`;
+      document.getElementById('fb')!.innerHTML = ok === 2 ? '✓' : `Lösung: <b>${esc(note.cloze)}</b>`;
       setTimeout(() => next2(ok), ok === 2 ? 250 : 1100);
     };
     document.getElementById('chk')!.onclick = submit;
@@ -357,22 +413,16 @@ async function placement(lang: Lang) {
     scheduleSync();
     const sure = results.filter(r => r.all).map(r => r.level);
     const lvl = sure.length ? sure[sure.length - 1] : 'unter A1';
-    app.innerHTML = `<div class="learn"><div class="lhead"><button class="icon" id="back">←</button><span class="ltitle">🧭 Ergebnis ${LANG[lang].flag}</span></div>
-      <section class="box"><h2>Sicher bis: ${lvl}</h2>
-      <ul class="reps">${results.map(r => `<li><b>${r.level}</b> <span class="muted">${Math.round(r.share * 100)} %${r.all ? ' · ganze Stufe übersprungen' : r.share < .6 ? ' · hier startest du' : ''}</span></li>`).join('')}</ul>
-      <p><b>${known.length}</b> Karten kommen direkt in Fach 3. Neue Inhalte starten bei der ersten Stufe, die noch nicht sitzt.</p>
-      <p class="muted small">Die App-Einstufung ersetzt keinen normierten Test – dafür eignen sich ${lang === 'es' ? 'DIALANG' : 'EF SET'} (siehe Projektplan).</p></section>
-      <button class="primary" id="start">Jetzt lernen</button></div>`;
+    app.innerHTML = `<div class="page solo"><div class="lhead"><button class="icon" id="back" aria-label="Zurück">✕</button><h2>Ergebnis ${LANG[lang].flag}</h2></div>
+      <section class="panel"><p class="big">Sicher bis <b>${lvl}</b></p>
+      <ul class="levels">${results.map(r => `<li><b>${r.level}</b><div class="meter"><i style="width:${Math.round(r.share * 100)}%"></i></div><span>${r.all ? 'übersprungen' : r.share < .6 ? 'hier startest du' : `${Math.round(r.share * 100)} %`}</span></li>`).join('')}</ul>
+      <p>${known.length} Karten liegen jetzt direkt in Fach 3. Neue Inhalte beginnen bei der ersten Stufe, die noch nicht sitzt.</p>
+      <p class="muted small">Für eine normierte Einstufung eignet sich ${lang === 'es' ? 'DIALANG' : 'EF SET'}.</p></section>
+      <button class="btn primary" id="start">Jetzt lernen</button></div>`;
     document.getElementById('back')!.onclick = () => go('');
     document.getElementById('start')!.onclick = () => go('lernen', lang);
   };
   step();
-}
-
-function confetti() {
-  const c = document.createElement('div'); c.className = 'confetti';
-  c.innerHTML = Array.from({ length: 28 }, (_, i) => `<i style="left:${Math.random() * 100}%;animation-delay:${Math.random() * .4}s;background:${['#B8862E', '#2F7D4F', '#2D6A9F', '#B4443B', '#D7A94B'][i % 5]}"></i>`).join('');
-  document.body.appendChild(c); setTimeout(() => c.remove(), 2200);
 }
 
 // Karteikasten & Statistik
@@ -380,23 +430,27 @@ async function kasten() {
   let html = '';
   for (const l of ['es', 'en'] as Lang[]) {
     const cards = await db.cards.where('lang').equals(l).toArray();
-    const active = cards.filter(c => c.unlocked && c.fsrs.state !== State.New);
+    const active = cards.filter(c => c.unlocked && !c.parked && c.fsrs.state !== State.New);
     const n = [0, 0, 0, 0, 0, 0]; active.forEach(c => n[fach(c)]++);
     const max = Math.max(1, ...n); const r = await rank(l);
-    html += `<section class="box"><h2>${LANG[l].flag} ${LANG[l].name} <span class="rank">${r.icon} ${r.name}</span></h2><div class="faecher">
-      ${[1, 2, 3, 4, 5].map(f => `<div class="fach f${f}"><div class="stapel"><i style="height:${Math.round(n[f] / max * 100)}%"></i></div><b>${n[f]}</b><small>Fach ${f}</small><small class="muted">${FACH_NAMEN[f]}</small></div>`).join('')}
-    </div>
+    html += `<section class="panel"><div class="panel-head"><h2>${LANG[l].flag} ${LANG[l].name}</h2><span class="rank">${r.icon} ${r.name}</span></div>
+    <div class="box5">${[1, 2, 3, 4, 5].map(f => `<div class="slot f${f}"><div class="stack-v"><i style="height:${Math.round(n[f] / max * 100)}%"></i></div><b>${n[f]}</b><small>${FACH_NAMEN[f]}</small></div>`).join('')}</div>
     <div class="ranks">${RANKS.map((x, i) => `<span class="${i <= r.idx ? 'got' : ''}" title="${x[1]} ab ${x[0]} sicheren Karten">${x[2]}</span>`).join('')}</div>
-    <p class="muted small">${r.sure} sichere Karten (Fach 4–5)${r.next ? ` · noch ${r.next.left} bis ${r.next.name}` : ''}<br>${cards.filter(c => c.fsrs.state === State.New && c.unlocked).length} neue Karten warten · ${cards.filter(c => !c.unlocked).length} Übungskarten noch gesperrt</p></section>`;
+    <p class="muted small">${r.sure} sichere Karten in Fach 4–5${r.next ? `, noch ${r.next.left} bis ${r.next.name}` : ''}. ${cards.filter(c => c.fsrs.state === State.New && c.unlocked && !c.parked).length} neue Karten warten.</p></section>`;
   }
+  const parked = await db.cards.filter(c => !!c.parked && (c.type === 'cloze' || c.type === 'rule')).toArray();
+  const pnotes = (await db.notes.bulkGet(parked.map(c => c.noteId))).filter(Boolean) as Note[];
+  html += `<section class="panel"><h2>🪑 Wartebank</h2>${pnotes.length
+    ? `<ul class="bench">${pnotes.map(n => `<li><span>${LANG[n.lang].flag} ${esc(n.text)}</span><button class="chip" data-unpark="${n.id}">Zurückholen</button></li>`).join('')}</ul>`
+    : '<p class="muted">Leer. Über ⋯ auf einer Karte kannst du Sätze hierher schieben, die gerade nicht wichtig für dich sind.</p>'}</section>`;
   const hm = await heatmap(16);
   const lvl = (k: number) => k === 0 ? 0 : k < MIN_PORTION ? 1 : k < 20 ? 2 : k < 50 ? 3 : 4;
-  const st = await streakInfo();
-  html += `<section class="box"><h2>Lernkalender</h2><div class="heat">${hm.map(c => `<i class="h${lvl(c.n)}" title="${new Date(c.d).toLocaleDateString('de-DE')}: ${c.n}"></i>`).join('')}</div>
-    <p class="muted small">🔥 ${st.n} ${st.n === 1 ? 'Tag' : 'Tage'} in Folge · 🛡️ ${st.freezes} Schutztag${st.freezes === 1 ? '' : 'e'} (je 7 Tage gibt es einen, max. 3; ein Tag zählt ab ${MIN_PORTION} Karten)</p></section>`;
-  app.innerHTML = `<div class="learn"><div class="lhead"><button class="icon" id="back">←</button><span class="ltitle">Karteikasten</span></div>${html}
-    <p class="muted small">Eine Karte rückt vor, wenn du sie richtig abrufst. In Fach 5 kommt sie nur noch selten – aber nie gar nicht mehr.</p></div>`;
-  document.getElementById('back')!.onclick = () => go('');
+  const st = await streakInfo(); const xp = await xpInfo();
+  html += `<section class="panel"><h2>Lernkalender</h2><div class="heat">${hm.map(c => `<i class="h${lvl(c.n)}" title="${new Date(c.d).toLocaleDateString('de-DE')}: ${c.n}"></i>`).join('')}</div>
+    <div class="stats"><div><b>${xp.total}</b><small>XP gesamt</small></div><div><b>${st.n}</b><small>Tage in Folge</small></div><div><b>${st.freezes}</b><small>Schutztage</small></div></div>
+    <p class="muted small">Ein Tag zählt ab ${MIN_PORTION} Karten. Für je 7 Tage am Stück gibt es einen Schutztag (höchstens 3).</p></section>`;
+  app.innerHTML = `<header class="pagehead"><h1>Karteikasten</h1></header><main class="page">${html}</main>${nav('kasten')}`;
+  app.querySelectorAll<HTMLButtonElement>('[data-unpark]').forEach(b => b.onclick = async () => { await parkNote(b.dataset.unpark!, false); toast('Zurückgeholt'); kasten(); });
 }
 
 // Einstellungen
@@ -405,36 +459,33 @@ async function settingsView() {
   const reps = await db.reports.orderBy('ts').reverse().toArray();
   const notes = new Map((await db.notes.bulkGet(reps.map(r => r.noteId))).filter(Boolean).map(n => [n!.id, n!]));
   const u = currentUser();
-  const langBlock = (l: Lang) => `<section class="box"><h2>${LANG[l].flag} ${LANG[l].name}</h2>
-    <label class="sw"><input type="checkbox" data-k="${l}.active" ${s[l].active ? 'checked' : ''}> aktiv</label>
-    <label>Neue Sätze pro Tag <input type="number" min="0" max="50" data-k="${l}.newPerDay" value="${s[l].newPerDay}"></label>
-    <label>Tagesziel (Karten) <input type="number" min="5" max="300" data-k="${l}.dailyGoal" value="${s[l].dailyGoal}"></label></section>`;
-  app.innerHTML = `<div class="learn"><div class="lhead"><button class="icon" id="back">←</button><span class="ltitle">Einstellungen</span></div>
-    <section class="box"><h2>Konto & Synchronisierung</h2>
-      ${u ? `<p>Angemeldet als <b>${esc(u.email ?? '')}</b></p>${await syncLine()}<button class="ghost" id="logout">Abmelden</button>` : await syncLine()}
+  const langBlock = (l: Lang) => `<section class="panel"><h2>${LANG[l].flag} ${LANG[l].name}</h2>
+    <label class="sw"><input type="checkbox" data-k="${l}.active" ${s[l].active ? 'checked' : ''}><span>Aktiv</span></label>
+    <label class="num"><span>Neue Karten pro Tag</span><input type="number" min="0" max="50" data-k="${l}.newPerDay" value="${s[l].newPerDay}"></label>
+    <label class="num"><span>Tagesziel (Karten)</span><input type="number" min="5" max="300" data-k="${l}.dailyGoal" value="${s[l].dailyGoal}"></label>
+    <button class="btn ghost" data-place="${l}">🧭 Einstufung ${LANG[l].name}</button></section>`;
+  app.innerHTML = `<header class="pagehead"><h1>Einstellungen</h1></header><main class="page">
+    <section class="panel"><h2>Konto</h2>
+      ${u ? `<p>Angemeldet als <b>${esc(u.email ?? '')}</b></p>${await syncLine()}<button class="btn ghost" id="logout">Abmelden</button>` : await syncLine()}
     </section>
     ${langBlock('es')}${langBlock('en')}
-    <section class="box"><h2>Lernen</h2>
-      <label>Wochenziel (Lerntage) <input type="number" min="1" max="7" data-k="weeklyDays" value="${s.weeklyDays}"></label>
-      <label class="sw"><input type="checkbox" data-k="speakCards" ${s.speakCards ? 'checked' : ''}> Sprechkarten (Mikrofon)</label>
-      <label>Ziel-Abrufquote: <b id="retv">${Math.round(s.retention * 100)} %</b><input type="range" min="0.8" max="0.97" step="0.01" data-k="retention" value="${s.retention}"></label>
-      <p class="muted small">Höher = öfter wiederholen, sicherer gemerkt. 90 % ist ein guter Standard.</p>
+    <section class="panel"><h2>Lernen</h2>
+      <label class="num"><span>Wochenziel (Lerntage)</span><input type="number" min="1" max="7" data-k="weeklyDays" value="${s.weeklyDays}"></label>
+      <label class="sw"><input type="checkbox" data-k="speakCards" ${s.speakCards ? 'checked' : ''}><span>Sprechkarten (Mikrofon)</span></label>
+      <label class="range"><span>Ziel-Abrufquote <b id="retv">${Math.round(s.retention * 100)} %</b></span><input type="range" min="0.8" max="0.97" step="0.01" data-k="retention" value="${s.retention}"></label>
+      <p class="muted small">Höher heißt: öfter wiederholen, sicherer behalten. 90 % ist ein guter Standard.</p>
     </section>
-    <section class="box"><h2>Eingabe & Prüfung</h2>
-      <label class="sw"><input type="checkbox" data-k="shorthand" ${s.shorthand ? 'checked' : ''}> Kurzschreibweise (n~ → ñ, a' → á, ?? → ¿, !! → ¡)</label>
-      <label class="sw"><input type="checkbox" data-k="strictPunct" ${s.strictPunct ? 'checked' : ''}> ¿ und ¡ streng prüfen</label>
+    <section class="panel"><h2>Eingabe</h2>
+      <label class="sw"><input type="checkbox" data-k="shorthand" ${s.shorthand ? 'checked' : ''}><span>Kurzschreibweise: n~ → ñ, a' → á, ?? → ¿, !! → ¡</span></label>
+      <label class="sw"><input type="checkbox" data-k="strictPunct" ${s.strictPunct ? 'checked' : ''}><span>¿ und ¡ streng prüfen</span></label>
     </section>
-    <section class="box"><h2>Meldungen (${reps.filter(r => !r.done).length} offen)</h2>
-      ${reps.length ? `<ul class="reps">${reps.slice(0, 30).map(r => `<li class="${r.done ? 'done' : ''}"><b>${esc(r.kind)}</b> · ${esc(notes.get(r.noteId)?.text ?? r.noteId)}${r.text ? `<br><span class="muted">${esc(r.text)}</span>` : ''}</li>`).join('')}</ul>` : '<p class="muted">Keine Meldungen.</p>'}
-      <p class="muted small">Meldungen gehen wir gemeinsam in einer Claude-Session durch.</p>
+    <section class="panel"><h2>Meldungen <span class="muted">${reps.filter(r => !r.done).length} offen</span></h2>
+      ${reps.length ? `<ul class="bench">${reps.slice(0, 30).map(r => `<li><span><b>${esc(r.kind)}</b> ${esc(notes.get(r.noteId)?.text ?? r.noteId)}${r.text ? `<br><small class="muted">${esc(r.text)}</small>` : ''}</span></li>`).join('')}</ul>` : '<p class="muted">Keine Meldungen.</p>'}
     </section>
-    <section class="box"><h2>Einstufung</h2><div class="row"><button class="ghost" data-place="es">🧭 Spanisch</button><button class="ghost" data-place="en">🧭 Englisch</button></div>
-      <p class="muted small">Prüft ungelernte Sätze stichprobenartig und überspringt, was du schon kannst.</p></section>
-    <section class="box"><h2>Daten</h2>
-      <div class="row"><button class="ghost" id="exp">Sicherung exportieren</button><label class="ghost filebtn">Sicherung importieren<input type="file" accept="application/json" id="imp" hidden></label></div>
+    <section class="panel"><h2>Daten</h2>
+      <div class="row"><button class="btn ghost" id="exp">Sicherung exportieren</button><label class="btn ghost filebtn">Sicherung importieren<input type="file" accept="application/json" id="imp" hidden></label></div>
     </section>
-    <p class="muted small center">Version ${BUILD}<br>Inhalte: eigene, geprüfte Sätze</p></div>`;
-  document.getElementById('back')!.onclick = () => go('');
+    <p class="muted small center">Version ${BUILD}</p></main>${nav('einstellungen')}`;
   document.getElementById('logout')?.addEventListener('click', () => logout());
   app.querySelectorAll<HTMLButtonElement>('[data-place]').forEach(b => b.onclick = () => go('einstufung', b.dataset.place));
   bindSync();

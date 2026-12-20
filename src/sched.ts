@@ -40,13 +40,13 @@ export async function buildQueue(lang: Lang): Promise<CardRow[]> {
   const s = await getSettings();
   const now = Date.now();
   const ahead = now + 20 * 60 * 1000;
-  const all = await db.cards.where('lang').equals(lang).filter(c => c.unlocked && (c.type !== 'speak' || (s.speakCards && hasSR())) && (c.type !== 'dictation' || hasTTS())).toArray();
-  const due = all.filter(c => c.fsrs.state !== State.New && c.fsrs.due.getTime() <= now).sort((a, b) => +a.fsrs.due - +b.fsrs.due);
+  const all = await db.cards.where('lang').equals(lang).filter(c => c.unlocked && !c.parked && (c.type !== 'speak' || (s.speakCards && hasSR())) && (c.type !== 'dictation' || hasTTS())).toArray();
+  const due = all.filter(c => c.fsrs.state !== State.New && c.fsrs.due.getTime() <= now).sort((a, b) => (a.deprio ? 1 : 0) - (b.deprio ? 1 : 0) || +a.fsrs.due - +b.fsrs.due);
   const left = Math.max(0, s[lang].newPerDay - await newIntroducedToday(lang));
   const notesSeenToday = new Set<string>();
   const fresh: CardRow[] = [];
   const notes = new Map((await db.notes.where('lang').equals(lang).toArray()).map(n => [n.id, n]));
-  const key = (c: CardRow) => { const n = notes.get(c.noteId); return levelRank(n?.level) * 10 + (n?.order ?? 0); };
+  const key = (c: CardRow) => { const n = notes.get(c.noteId); return (c.deprio ? 1000 : 0) + levelRank(n?.level) * 10 + (n?.order ?? 0); };
   const ruleState = (ruleId?: string) => ruleId ? all.find(x => x.id === `${ruleId}:rule`) : undefined;
   const picked = new Set<string>();
   let entries = 0;
@@ -98,19 +98,27 @@ export async function undoLast() {
   scheduleSync();
 }
 
+export function xpFor(card: CardRow, grade: number, hint?: boolean) {
+  if (card.type === 'rule') return grade === Rating.Again ? 2 : 6;
+  const base = ({ [Rating.Again]: 2, [Rating.Hard]: 6, [Rating.Good]: 10, [Rating.Easy]: 12 } as Record<number, number>)[grade] ?? 0;
+  const bonus = card.type === 'produce' || card.type === 'speak' ? 1.3 : 1;
+  return Math.round(base * bonus * (hint ? .5 : 1));
+}
+
 export async function answer(card: CardRow, grade: Grade, info: { auto?: string; answer?: string; ms?: number; hint?: boolean }) {
   const s = await getSettings();
   const f = scheduler(s.retention);
   const now = new Date();
   const wasNew = card.fsrs.state === State.New;
   const res = f.next(card.fsrs, now, grade);
-  const upd: CardRow = { ...card, fsrs: res.card, updated: Date.now(), introduced: wasNew ? Date.now() : card.introduced };
+  const upd: CardRow = { ...card, fsrs: res.card, updated: Date.now(), introduced: wasNew ? Date.now() : card.introduced, deprio: wasNew ? card.deprio : undefined };
+  const xp = xpFor(card, grade, info.hint);
   const rid = uid();
   const sibsBefore = await db.cards.where('noteId').equals(card.noteId).filter(c => c.id !== card.id).toArray();
   lastUndo = { card, rid, sibs: sibsBefore };
   await db.transaction('rw', db.cards, db.reviews, async () => {
     await db.cards.put(upd);
-    await db.reviews.add({ rid, synced: 0, cardId: card.id, lang: card.lang, ts: Date.now(), rating: grade, ...info });
+    await db.reviews.add({ rid, synced: 0, cardId: card.id, lang: card.lang, ts: Date.now(), rating: grade, xp, ...info });
     // Lückenkarte im Langzeit-Modus -> Übersetzungskarten freischalten
     const chain: Partial<Record<CardType, CardType[]>> = { cloze: ['produce', 'recognize'], produce: ['dictation', 'speak'] };
     if (chain[card.type] && res.card.state === State.Review) {
@@ -122,7 +130,17 @@ export async function answer(card: CardRow, grade: Grade, info: { auto?: string;
     }
   });
   scheduleSync();
-  return upd;
+  return { card: upd, xp };
+}
+
+// Wartebank & hinten anstellen (ganze Notiz)
+export async function parkNote(noteId: string, parked: boolean) {
+  await db.cards.where('noteId').equals(noteId).modify({ parked, updated: Date.now() });
+  scheduleSync();
+}
+export async function deprioNote(noteId: string) {
+  await db.cards.where('noteId').equals(noteId).modify({ deprio: Date.now(), updated: Date.now() });
+  scheduleSync();
 }
 
 export function previewIntervals(card: CardRow, retention = 0.9): Record<number, string> {

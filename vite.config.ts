@@ -3,7 +3,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 const now = new Date();
 const p = (n: number) => String(n).padStart(2, '0');
-const build = `0.3 · ${p(now.getDate())}.${p(now.getMonth() + 1)}.${now.getFullYear()} ${p(now.getHours())}:${p(now.getMinutes())}`;
+const build = `0.4 · ${p(now.getDate())}.${p(now.getMonth() + 1)}.${now.getFullYear()} ${p(now.getHours())}:${p(now.getMinutes())}`;
 
 export default defineConfig({
   base: '/coonilingo/',
@@ -14,7 +14,7 @@ export default defineConfig({
     manifest: {
       id: '/coonilingo/', name: 'CooniLingo', short_name: 'CooniLingo', lang: 'de',
       description: 'Sprachen mit Köpfchen – Spanisch und Englisch',
-      theme_color: '#F3EBDD', background_color: '#F3EBDD', display: 'standalone', orientation: 'portrait',
+      theme_color: '#EEF1F6', background_color: '#EEF1F6', display: 'standalone', orientation: 'portrait',
       icons: [
         { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
         { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },

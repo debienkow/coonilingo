@@ -57,3 +57,13 @@ export async function heatmap(weeks = 16) {
   for (let d = start; d <= startOfDay(); d += DAY) cells.push({ d, n: m.get(d) ?? 0 });
   return cells;
 }
+
+// Erfahrungspunkte (kontoweit, aus allen Wiederholungen)
+export const levelStart = (n: number) => 50 * n * (n - 1);
+export async function xpInfo() {
+  let total = 0, today = 0; const t = startOfDay();
+  await db.reviews.each(r => { const x = r.xp ?? (r.rating >= 3 ? 10 : r.rating === 2 ? 6 : 2); total += x; if (r.ts >= t) today += x; });
+  let level = 1; while (levelStart(level + 1) <= total) level++;
+  const from = levelStart(level), to = levelStart(level + 1);
+  return { total, today, level, into: total - from, need: to - from, pct: (total - from) / (to - from) };
+}

@@ -10,10 +10,10 @@ export type CardType = 'cloze' | 'produce' | 'recognize' | 'dictation' | 'speak'
 export interface Note extends NoteSrc { lang: Lang; packId: string; extraVariants?: string[]; extraUpdated?: number; }
 export interface CardRow {
   id: string; noteId: string; lang: Lang; type: CardType;
-  unlocked: boolean; introduced?: number;
+  unlocked: boolean; introduced?: number; parked?: boolean; deprio?: number;
   fsrs: FCard; updated: number;
 }
-export interface ReviewRow { id?: number; rid: string; synced: 0 | 1; cardId: string; lang: Lang; ts: number; rating: number; auto?: string; answer?: string; ms?: number; hint?: boolean; }
+export interface ReviewRow { id?: number; rid: string; synced: 0 | 1; cardId: string; lang: Lang; ts: number; rating: number; auto?: string; answer?: string; ms?: number; hint?: boolean; xp?: number; }
 export interface ReportRow { id?: number; rid: string; synced: 0 | 1; noteId: string; kind: string; text?: string; ts: number; done?: boolean; }
 export interface LangSettings { active: boolean; newPerDay: number; dailyGoal: number; }
 export interface Settings { id: 'main'; es: LangSettings; en: LangSettings; shorthand: boolean; strictPunct: boolean; retention: number; speakCards: boolean; weeklyDays: number; updatedAt?: number; }
