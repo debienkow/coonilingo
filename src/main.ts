@@ -1,4 +1,4 @@
-/*! CooniLingo v0.5 (20.12.2026) */
+/*! CooniLingo v0.5.1 (20.12.2026) */
 import '@fontsource-variable/bricolage-grotesque';
 import '@fontsource/atkinson-hyperlegible/400.css';
 import '@fontsource/atkinson-hyperlegible/700.css';
@@ -602,4 +602,25 @@ async function settingsView() {
   };
 }
 
-(async () => { await syncPacks(); initSync(); route(); })();
+// Fehleranzeige statt leerer Seite
+function showFatal(msg: string) {
+  const box = document.getElementById('fatal') ?? Object.assign(document.body.appendChild(document.createElement('div')), { id: 'fatal' });
+  box.innerHTML = `<div class="fatal"><h2>Da ist etwas schiefgelaufen</h2><p>Bitte schick Claude einen Screenshot dieser Meldung.</p><pre>${esc(msg)}</pre>
+    <div class="stack"><button class="btn primary" id="f-reload">Neu laden</button><button class="btn ghost" id="f-reset">App-Speicher für Programmdateien leeren und neu laden</button></div>
+    <p class="muted small">Dein Lernstand bleibt dabei erhalten.</p></div>`;
+  document.getElementById('f-reload')!.onclick = () => location.reload();
+  document.getElementById('f-reset')!.onclick = async () => {
+    try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k); } catch { /* */ }
+    location.href = location.pathname + '?t=' + Date.now();
+  };
+}
+db.on('blocked', () => showFatal('Der App-Speicher wird gerade aktualisiert, aber ein anderes CooniLingo-Fenster mit einer älteren Version ist noch offen. Bitte alle CooniLingo-Fenster und -Tabs schließen (auch in der App-Übersicht des Handys) und die App neu öffnen.'));
+setTimeout(() => { if (!app.innerHTML.trim() && !document.getElementById('fatal')) showFatal('Die App startet nicht (Zeitüberschreitung beim Laden des Speichers). Meist ist noch ein altes CooniLingo-Fenster offen – bitte alle schließen und neu öffnen.'); }, 12000);
+window.addEventListener('error', e => showFatal(`${e.message}\n${e.filename}:${e.lineno}`));
+window.addEventListener('unhandledrejection', e => showFatal(String((e.reason && (e.reason.stack || e.reason.message)) || e.reason)));
+
+(async () => {
+  try { await syncPacks(); } catch (e: any) { showFatal('Inhalte laden: ' + (e?.stack ?? e)); return; }
+  try { initSync(); } catch (e: any) { console.error(e); }
+  try { await route(); } catch (e: any) { showFatal('Anzeige: ' + (e?.stack ?? e)); }
+})();

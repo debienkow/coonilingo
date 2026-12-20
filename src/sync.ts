@@ -23,13 +23,13 @@ export async function lastSync() { return meta<number>('sync:last', 0); }
 export async function syncError() { return meta<string>('sync:err', ''); }
 
 export function initSync() {
-  getRedirectResult(auth).catch(() => {});
-  onAuthStateChanged(auth, async u => {
+  getRedirectResult(auth).catch(async e => { await setMeta('sync:err', 'Login: ' + (e?.code ?? e)); emit(); });
+  onAuthStateChanged(auth, async u => { try {
     user = u && u.email === ALLOWED ? u : null;
     if (u && !user) { await signOut(auth); alert('Dieses Konto ist für CooniLingo nicht freigeschaltet.'); }
     emit();
     if (user) await syncNow();
-  });
+  } catch (e: any) { await setMeta('sync:err', String(e?.code ?? e)); emit(); } });
   window.addEventListener('online', () => syncNow());
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); });
 }
