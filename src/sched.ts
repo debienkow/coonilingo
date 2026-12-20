@@ -1,0 +1,123 @@
+import { fsrs, generatorParameters, Rating, State, type Grade } from 'ts-fsrs';
+import { db, getSettings, type CardRow } from './db';
+import type { Lang } from './content/types';
+
+export { Rating };
+
+export function scheduler(retention = 0.9) {
+  return fsrs(generatorParameters({ request_retention: retention, enable_fuzz: true, enable_short_term: true, learning_steps: ['1m', '10m'], relearning_steps: ['10m'] }));
+}
+
+export function fach(c: CardRow): number {
+  const f = c.fsrs;
+  if (f.state === State.New || f.state === State.Learning || f.state === State.Relearning) return 1;
+  const s = f.stability;
+  if (s < 7) return 2;
+  if (s < 28) return 3;
+  if (s < 180) return 4;
+  return 5;
+}
+
+export const FACH_NAMEN = ['', 'Neu / am Lernen', 'Angekommen', 'Gefestigt', 'Sicher', 'Gemeistert'];
+
+export function startOfDay(d = new Date()) { const x = new Date(d); x.setHours(4, 0, 0, 0); if (d.getHours() < 4) x.setDate(x.getDate() - 1); return x.getTime(); }
+
+export async function newIntroducedToday(lang: Lang) {
+  const t = startOfDay();
+  return db.cards.where('lang').equals(lang).filter(c => (c.introduced ?? 0) >= t).count();
+}
+
+export async function reviewsToday(lang?: Lang) {
+  const t = startOfDay();
+  return db.reviews.where('ts').aboveOrEqual(t).filter(r => !lang || r.lang === lang).count();
+}
+
+export async function buildQueue(lang: Lang): Promise<CardRow[]> {
+  const s = await getSettings();
+  const now = Date.now();
+  const ahead = now + 20 * 60 * 1000;
+  const all = await db.cards.where('lang').equals(lang).filter(c => c.unlocked).toArray();
+  const due = all.filter(c => c.fsrs.state !== State.New && c.fsrs.due.getTime() <= now).sort((a, b) => +a.fsrs.due - +b.fsrs.due);
+  const left = Math.max(0, s[lang].newPerDay - await newIntroducedToday(lang));
+  const notesSeenToday = new Set<string>();
+  const fresh: CardRow[] = [];
+  for (const c of all.filter(c => c.fsrs.state === State.New).sort((a, b) => a.id.localeCompare(b.id))) {
+    if (c.type !== 'cloze') { fresh.push(c); continue; }
+    if (fresh.filter(x => x.type === 'cloze').length >= left) continue;
+    fresh.push(c);
+  }
+  // Geschwister nicht am selben Tag
+  const reviewedToday = new Set((await db.reviews.where('ts').aboveOrEqual(startOfDay()).toArray()).map(r => r.cardId.split(':')[0]));
+  const freshOk = fresh.filter(c => c.type === 'cloze' || !reviewedToday.has(c.noteId)).filter(c => {
+    if (c.type === 'cloze') return true;
+    if (notesSeenToday.has(c.noteId)) return false;
+    notesSeenToday.add(c.noteId); return true;
+  });
+  const learnAhead = due.length === 0 && freshOk.length === 0
+    ? all.filter(c => (c.fsrs.state === State.Learning || c.fsrs.state === State.Relearning) && c.fsrs.due.getTime() <= ahead).sort((a, b) => +a.fsrs.due - +b.fsrs.due)
+    : [];
+  // neue Karten zwischen Wiederholungen mischen
+  const q: CardRow[] = [];
+  const d = [...due], n = [...freshOk];
+  while (d.length || n.length) { if (d.length) q.push(d.shift()!); if (d.length) q.push(d.shift()!); if (n.length) q.push(n.shift()!); }
+  return [...q, ...learnAhead];
+}
+
+export async function counts(lang: Lang) {
+  const q = await buildQueue(lang);
+  return { due: q.filter(c => c.fsrs.state !== State.New).length, fresh: q.filter(c => c.fsrs.state === State.New).length };
+}
+
+export async function nextLearning(lang: Lang) {
+  const all = await db.cards.where('lang').equals(lang).filter(c => c.unlocked && (c.fsrs.state === State.Learning || c.fsrs.state === State.Relearning)).toArray();
+  if (!all.length) return null;
+  return Math.min(...all.map(c => +c.fsrs.due));
+}
+
+export async function answer(card: CardRow, grade: Grade, info: { auto?: string; answer?: string; ms?: number }) {
+  const s = await getSettings();
+  const f = scheduler(s.retention);
+  const now = new Date();
+  const wasNew = card.fsrs.state === State.New;
+  const res = f.next(card.fsrs, now, grade);
+  const upd: CardRow = { ...card, fsrs: res.card, updated: Date.now(), introduced: wasNew ? Date.now() : card.introduced };
+  await db.transaction('rw', db.cards, db.reviews, async () => {
+    await db.cards.put(upd);
+    await db.reviews.add({ cardId: card.id, lang: card.lang, ts: Date.now(), rating: grade, ...info });
+    // Lückenkarte im Langzeit-Modus -> Übersetzungskarten freischalten
+    if (card.type === 'cloze' && res.card.state === State.Review) {
+      for (const t of ['produce', 'recognize']) {
+        const id = `${card.noteId}:${t}`;
+        const sib = await db.cards.get(id);
+        if (sib && !sib.unlocked) await db.cards.update(id, { unlocked: true, updated: Date.now() });
+      }
+    }
+  });
+  return upd;
+}
+
+export function previewIntervals(card: CardRow, retention = 0.9): Record<number, string> {
+  const f = scheduler(retention);
+  const now = new Date();
+  const r = f.repeat(card.fsrs, now);
+  const out: Record<number, string> = {};
+  for (const g of [Rating.Again, Rating.Hard, Rating.Good, Rating.Easy]) out[g] = human(+r[g as Grade].card.due - +now);
+  return out;
+}
+
+export function human(ms: number) {
+  const m = ms / 60000;
+  if (m < 60) return `${Math.max(1, Math.round(m))} Min`;
+  const h = m / 60; if (h < 24) return `${Math.round(h)} Std`;
+  const d = h / 24; if (d < 31) return `${Math.round(d)} ${Math.round(d) === 1 ? 'Tag' : 'Tage'}`;
+  const mo = d / 30.4; if (mo < 12) return `${Math.round(mo)} Mon`;
+  return `${(d / 365).toFixed(1).replace('.', ',')} J`;
+}
+
+export async function streak() {
+  const days = new Set((await db.reviews.toArray()).map(r => startOfDay(new Date(r.ts))));
+  let n = 0; let d = startOfDay();
+  if (!days.has(d)) d -= 86400000;
+  while (days.has(d)) { n++; d -= 86400000; }
+  return { n, today: days.has(startOfDay()) };
+}

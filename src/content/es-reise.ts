@@ -1,0 +1,107 @@
+import type { Pack } from './types';
+
+export const esReise: Pack = {
+  id: 'es-reise',
+  lang: 'es',
+  title: 'Reise-Alltag Spanien',
+  version: 1,
+  notes: [
+    // Ankommen & unterwegs
+    { id: 'es-r001', topic: 'Ankommen', text: '¿Dónde está la parada de taxis?', de: 'Wo ist der Taxistand?', cloze: 'la parada de taxis' },
+    { id: 'es-r002', topic: 'Ankommen', text: 'Quisiera un billete de ida y vuelta a Sevilla.', de: 'Ich hätte gern eine Hin- und Rückfahrkarte nach Sevilla.', cloze: 'de ida y vuelta', variants: ['Quería un billete de ida y vuelta a Sevilla.', 'Querría un billete de ida y vuelta a Sevilla.'], hint: '„Quisiera“ ist die höfliche Form von „quiero“.' },
+    { id: 'es-r003', topic: 'Ankommen', text: '¿A qué hora sale el próximo tren a Madrid?', de: 'Wann fährt der nächste Zug nach Madrid?', cloze: 'sale', variants: ['¿Cuándo sale el próximo tren a Madrid?', '¿A qué hora sale el siguiente tren a Madrid?'], hint: '„salir“ = abfahren (Zug, Bus, Flug).' },
+    { id: 'es-r004', topic: 'Ankommen', text: '¿De qué andén sale el tren?', de: 'Von welchem Gleis fährt der Zug ab?', cloze: 'andén', variants: ['¿De qué vía sale el tren?'], clozeVariants: [] },
+    { id: 'es-r005', topic: 'Ankommen', text: 'Mi maleta no ha llegado.', de: 'Mein Koffer ist nicht angekommen.', cloze: 'no ha llegado', hint: 'In Spanien nimmt man für gerade Geschehenes meist das Perfekt (he/ha + Partizip).' },
+    { id: 'es-r006', topic: 'Ankommen', text: 'He perdido el vuelo de conexión.', de: 'Ich habe meinen Anschlussflug verpasst.', cloze: 'He perdido', variants: ['He perdido mi vuelo de conexión.', 'He perdido la conexión.'], hint: '„perder“ = verlieren, aber auch: einen Zug/Flug verpassen.' },
+    { id: 'es-r007', topic: 'Ankommen', text: '¿Este autobús va al centro?', de: 'Fährt dieser Bus ins Zentrum?', cloze: 'va al centro', hint: 'a + el = al' },
+    { id: 'es-r008', topic: 'Ankommen', text: '¿Cuánto cuesta el billete de metro?', de: 'Wie viel kostet die U-Bahn-Fahrkarte?', cloze: 'Cuánto cuesta', variants: ['¿Cuánto vale el billete de metro?'] },
+    { id: 'es-r009', topic: 'Ankommen', text: 'Tengo una reserva a nombre de Schmidt.', de: 'Ich habe eine Reservierung auf den Namen Schmidt.', cloze: 'a nombre de' },
+    { id: 'es-r010', topic: 'Ankommen', text: '¿Podría ayudarme con la maleta?', de: 'Könnten Sie mir mit dem Koffer helfen?', cloze: 'Podría ayudarme', variants: ['¿Me podría ayudar con la maleta?'], hint: 'Konditional „podría“ = höflich „könnten Sie“.' },
+
+    // Unterkunft
+    { id: 'es-r011', topic: 'Unterkunft', text: '¿A qué hora es el desayuno?', de: 'Um wie viel Uhr gibt es Frühstück?', cloze: 'el desayuno' },
+    { id: 'es-r012', topic: 'Unterkunft', text: 'La habitación no tiene agua caliente.', de: 'Das Zimmer hat kein warmes Wasser.', cloze: 'agua caliente', variants: ['En la habitación no hay agua caliente.'] },
+    { id: 'es-r013', topic: 'Unterkunft', text: '¿Puedo dejar el equipaje aquí hasta las cinco?', de: 'Kann ich das Gepäck bis fünf Uhr hier lassen?', cloze: 'dejar el equipaje', variants: ['¿Puedo dejar aquí el equipaje hasta las cinco?', '¿Puedo dejar las maletas aquí hasta las cinco?'] },
+    { id: 'es-r014', topic: 'Unterkunft', text: '¿Cuál es la contraseña del wifi?', de: 'Wie lautet das WLAN-Passwort?', cloze: 'la contraseña', variants: ['¿Cuál es la clave del wifi?'], clozeVariants: ['la clave'] },
+    { id: 'es-r015', topic: 'Unterkunft', text: 'El aire acondicionado no funciona.', de: 'Die Klimaanlage funktioniert nicht.', cloze: 'no funciona' },
+    { id: 'es-r016', topic: 'Unterkunft', text: '¿Hasta qué hora hay que dejar la habitación?', de: 'Bis wann muss man das Zimmer räumen?', cloze: 'hay que dejar', variants: ['¿A qué hora hay que dejar la habitación?'], hint: '„hay que“ + Infinitiv = man muss.' },
+    { id: 'es-r017', topic: 'Unterkunft', text: 'Quisiera una habitación doble para tres noches.', de: 'Ich hätte gern ein Doppelzimmer für drei Nächte.', cloze: 'una habitación doble', variants: ['Querría una habitación doble para tres noches.', 'Quería una habitación doble para tres noches.'] },
+    { id: 'es-r018', topic: 'Unterkunft', text: '¿Me puede despertar a las siete?', de: 'Können Sie mich um sieben wecken?', cloze: 'despertar', variants: ['¿Puede despertarme a las siete?'] },
+
+    // Essen & Trinken
+    { id: 'es-r019', topic: 'Essen', text: '¿Tienen mesa para dos?', de: 'Haben Sie einen Tisch für zwei?', cloze: 'mesa para dos', variants: ['¿Tienen una mesa para dos?', '¿Hay mesa para dos?'] },
+    { id: 'es-r020', topic: 'Essen', text: 'La cuenta, por favor.', de: 'Die Rechnung, bitte.', cloze: 'La cuenta', variants: ['¿Nos trae la cuenta, por favor?'] },
+    { id: 'es-r021', topic: 'Essen', text: '¿Qué me recomienda?', de: 'Was empfehlen Sie mir?', cloze: 'recomienda', hint: 'recomendar: e → ie (recomiendo, recomienda).' },
+    { id: 'es-r022', topic: 'Essen', text: 'Para mí, el menú del día.', de: 'Für mich das Tagesmenü.', cloze: 'el menú del día' },
+    { id: 'es-r023', topic: 'Essen', text: 'Soy alérgico a los frutos secos.', de: 'Ich bin allergisch gegen Nüsse.', cloze: 'alérgico a', variants: ['Soy alérgica a los frutos secos.', 'Tengo alergia a los frutos secos.'], clozeVariants: ['alérgica a'] },
+    { id: 'es-r024', topic: 'Essen', text: '¿Me pone una caña, por favor?', de: 'Ein kleines Bier vom Fass, bitte.', cloze: 'Me pone', variants: ['Una caña, por favor.', '¿Me pones una caña, por favor?'], hint: '„¿Me pone…?“ ist in Spanien die typische Art, an der Bar zu bestellen. „Caña“ = kleines Bier vom Fass.' },
+    { id: 'es-r025', topic: 'Essen', text: '¿Se puede pagar con tarjeta?', de: 'Kann man mit Karte zahlen?', cloze: 'con tarjeta', variants: ['¿Puedo pagar con tarjeta?'] },
+    { id: 'es-r026', topic: 'Essen', text: 'Está buenísimo.', de: 'Das ist super lecker.', cloze: 'buenísimo', variants: ['Está riquísimo.'], clozeVariants: ['riquísimo'], hint: '-ísimo verstärkt: bueno → buenísimo.' },
+    { id: 'es-r027', topic: 'Essen', text: '¿Está incluido el pan?', de: 'Ist das Brot inbegriffen?', cloze: 'incluido', variants: ['¿El pan está incluido?'] },
+    { id: 'es-r028', topic: 'Essen', text: 'Un café con leche y una tostada con tomate, por favor.', de: 'Einen Milchkaffee und einen Toast mit Tomate, bitte.', cloze: 'una tostada' },
+    { id: 'es-r029', topic: 'Essen', text: 'Sin hielo, por favor.', de: 'Ohne Eis, bitte.', cloze: 'Sin hielo', hint: '„hielo“ = Eiswürfel; Speiseeis heißt „helado“.' },
+    { id: 'es-r030', topic: 'Essen', text: '¿Tienen platos vegetarianos?', de: 'Haben Sie vegetarische Gerichte?', cloze: 'platos vegetarianos', variants: ['¿Hay platos vegetarianos?'] },
+    { id: 'es-r031', topic: 'Essen', text: '¿Me lo pone para llevar?', de: 'Können Sie mir das zum Mitnehmen einpacken?', cloze: 'para llevar', variants: ['¿Me lo pone para llevar, por favor?'] },
+    { id: 'es-r032', topic: 'Essen', text: 'Todavía no hemos decidido.', de: 'Wir haben uns noch nicht entschieden.', cloze: 'Todavía no', variants: ['Aún no hemos decidido.'], clozeVariants: ['Aún no'] },
+
+    // Einkaufen
+    { id: 'es-r033', topic: 'Einkaufen', text: 'Solo estoy mirando, gracias.', de: 'Ich schaue mich nur um, danke.', cloze: 'estoy mirando', hint: 'estar + Gerundium = gerade dabei sein.' },
+    { id: 'es-r034', topic: 'Einkaufen', text: '¿Lo tiene en otra talla?', de: 'Haben Sie das in einer anderen Größe?', cloze: 'otra talla', hint: 'Kein „una“ vor „otra“: en otra talla.' },
+    { id: 'es-r035', topic: 'Einkaufen', text: '¿Puedo probármelo?', de: 'Kann ich es anprobieren?', cloze: 'probármelo', variants: ['¿Me lo puedo probar?'], hint: 'Pronomen hängen am Infinitiv: probar + me + lo → Akzent auf „á“.' },
+    { id: 'es-r036', topic: 'Einkaufen', text: 'Es un poco caro.', de: 'Es ist ein bisschen teuer.', cloze: 'un poco' },
+    { id: 'es-r037', topic: 'Einkaufen', text: '¿Me da una bolsa, por favor?', de: 'Können Sie mir bitte eine Tüte geben?', cloze: 'una bolsa', variants: ['¿Me puede dar una bolsa, por favor?'] },
+    { id: 'es-r038', topic: 'Einkaufen', text: 'Me llevo este.', de: 'Ich nehme diesen.', cloze: 'Me llevo', variants: ['Me quedo con este.'], hint: '„llevarse“ = (beim Kauf) nehmen.' },
+    { id: 'es-r039', topic: 'Einkaufen', text: '¿A qué hora cierran?', de: 'Wann schließen Sie?', cloze: 'cierran', hint: 'cerrar: e → ie (cierro, cierran).' },
+    { id: 'es-r040', topic: 'Einkaufen', text: 'Medio kilo de tomates, por favor.', de: 'Ein halbes Kilo Tomaten, bitte.', cloze: 'Medio kilo', hint: 'Kein Artikel vor „medio“.' },
+
+    // Wege & Verkehr
+    { id: 'es-r041', topic: 'Wege', text: '¿Cómo llego a la estación?', de: 'Wie komme ich zum Bahnhof?', cloze: 'Cómo llego', variants: ['¿Cómo se llega a la estación?', '¿Cómo puedo llegar a la estación?'] },
+    { id: 'es-r042', topic: 'Wege', text: 'Siga todo recto y luego gire a la izquierda.', de: 'Gehen Sie geradeaus und biegen Sie dann links ab.', cloze: 'todo recto', variants: ['Siga recto y luego gire a la izquierda.'], hint: 'Imperativ mit „usted“: seguir → siga, girar → gire.' },
+    { id: 'es-r043', topic: 'Wege', text: 'Está a unos diez minutos a pie.', de: 'Es ist etwa zehn Minuten zu Fuß.', cloze: 'a pie', variants: ['Está a unos diez minutos andando.'], clozeVariants: ['andando'] },
+    { id: 'es-r044', topic: 'Wege', text: '¿Está lejos de aquí?', de: 'Ist es weit von hier?', cloze: 'lejos' },
+    { id: 'es-r045', topic: 'Wege', text: 'Me he perdido.', de: 'Ich habe mich verlaufen.', cloze: 'Me he perdido', variants: ['Estoy perdido.', 'Estoy perdida.'] },
+    { id: 'es-r046', topic: 'Wege', text: 'Quiero alquilar un coche para una semana.', de: 'Ich möchte für eine Woche ein Auto mieten.', cloze: 'alquilar un coche', variants: ['Quisiera alquilar un coche para una semana.', 'Querría alquilar un coche para una semana.'] },
+    { id: 'es-r047', topic: 'Wege', text: '¿Dónde puedo aparcar?', de: 'Wo kann ich parken?', cloze: 'aparcar', hint: 'In Spanien „aparcar“ und „coche“, in Lateinamerika eher „estacionar“ und „carro/auto“.' },
+    { id: 'es-r048', topic: 'Wege', text: 'La segunda calle a la derecha.', de: 'Die zweite Straße rechts.', cloze: 'a la derecha' },
+    { id: 'es-r049', topic: 'Wege', text: '¿Me puede llamar un taxi?', de: 'Können Sie mir ein Taxi rufen?', cloze: 'llamar un taxi', variants: ['¿Puede llamarme un taxi?', '¿Me podría llamar un taxi?'] },
+
+    // Small Talk
+    { id: 'es-r050', topic: 'Small Talk', text: '¿De dónde eres?', de: 'Woher kommst du?', cloze: 'De dónde' },
+    { id: 'es-r051', topic: 'Small Talk', text: 'Soy de Alemania, del norte.', de: 'Ich komme aus Deutschland, aus dem Norden.', cloze: 'del norte', hint: 'de + el = del' },
+    { id: 'es-r052', topic: 'Small Talk', text: 'Hablo un poco de español.', de: 'Ich spreche ein bisschen Spanisch.', cloze: 'un poco de', variants: ['Hablo un poco español.'] },
+    { id: 'es-r053', topic: 'Small Talk', text: '¿Puede hablar más despacio, por favor?', de: 'Können Sie bitte langsamer sprechen?', cloze: 'más despacio', variants: ['¿Podría hablar más despacio, por favor?'] },
+    { id: 'es-r054', topic: 'Small Talk', text: '¿Cómo se dice esto en español?', de: 'Wie sagt man das auf Spanisch?', cloze: 'se dice' },
+    { id: 'es-r055', topic: 'Small Talk', text: 'No te he entendido.', de: 'Ich habe dich nicht verstanden.', cloze: 'entendido', variants: ['No te entendí.'] },
+    { id: 'es-r056', topic: 'Small Talk', text: 'Es la primera vez que vengo a España.', de: 'Ich bin zum ersten Mal in Spanien.', cloze: 'la primera vez', variants: ['Es la primera vez que estoy en España.'] },
+    { id: 'es-r057', topic: 'Small Talk', text: '¡Qué calor hace hoy!', de: 'Ist das heute heiß!', cloze: 'Qué calor hace', hint: 'Wetter mit „hacer“: hace calor, hace frío.' },
+    { id: 'es-r058', topic: 'Small Talk', text: 'Encantado de conocerte.', de: 'Freut mich, dich kennenzulernen.', cloze: 'Encantado', variants: ['Encantada de conocerte.', 'Mucho gusto.'], clozeVariants: ['Encantada'] },
+    { id: 'es-r059', topic: 'Small Talk', text: '¿A qué te dedicas?', de: 'Was machst du beruflich?', cloze: 'te dedicas' },
+    { id: 'es-r060', topic: 'Small Talk', text: '¿Quedamos mañana a las ocho?', de: 'Treffen wir uns morgen um acht?', cloze: 'Quedamos', hint: '„quedar“ = sich verabreden (sehr typisch in Spanien).' },
+    { id: 'es-r061', topic: 'Small Talk', text: 'Lo siento, llego tarde.', de: 'Tut mir leid, ich komme zu spät.', cloze: 'llego tarde', variants: ['Perdón, llego tarde.'] },
+    { id: 'es-r062', topic: 'Small Talk', text: '¡Que lo pases bien!', de: 'Viel Spaß!', cloze: 'Que lo pases bien', variants: ['¡Que te diviertas!'], hint: 'Wunsch mit „que“ + Subjuntivo.' },
+    { id: 'es-r063', topic: 'Small Talk', text: 'Vale, me parece bien.', de: 'Okay, das passt mir.', cloze: 'me parece bien', hint: '„Vale“ = okay, typisch für Spanien.' },
+
+    // Gesundheit & Notfall
+    { id: 'es-r064', topic: 'Gesundheit', text: 'Me duele la cabeza.', de: 'Ich habe Kopfschmerzen.', cloze: 'Me duele', variants: ['Tengo dolor de cabeza.'], hint: 'doler funktioniert wie „gustar“: me duele + Körperteil mit Artikel.' },
+    { id: 'es-r065', topic: 'Gesundheit', text: 'Necesito un médico.', de: 'Ich brauche einen Arzt.', cloze: 'un médico', variants: ['Necesito ir al médico.'] },
+    { id: 'es-r066', topic: 'Gesundheit', text: '¿Tiene algo para el dolor de garganta?', de: 'Haben Sie etwas gegen Halsschmerzen?', cloze: 'dolor de garganta' },
+    { id: 'es-r067', topic: 'Gesundheit', text: 'Llame a una ambulancia, por favor.', de: 'Rufen Sie bitte einen Krankenwagen.', cloze: 'Llame', variants: ['Por favor, llame a una ambulancia.'], hint: 'Imperativ mit „usted“: llamar → llame. Notruf in Spanien: 112.' },
+    { id: 'es-r068', topic: 'Gesundheit', text: 'Me han robado la cartera.', de: 'Mir wurde die Brieftasche gestohlen.', cloze: 'Me han robado' },
+    { id: 'es-r069', topic: 'Gesundheit', text: '¿Dónde está la comisaría más cercana?', de: 'Wo ist die nächste Polizeiwache?', cloze: 'comisaría' },
+    { id: 'es-r070', topic: 'Gesundheit', text: '¿Dónde está la farmacia más cercana?', de: 'Wo ist die nächste Apotheke?', cloze: 'más cercana' },
+    { id: 'es-r071', topic: 'Gesundheit', text: 'Tengo fiebre desde ayer.', de: 'Ich habe seit gestern Fieber.', cloze: 'desde ayer' },
+    { id: 'es-r072', topic: 'Gesundheit', text: 'Es urgente.', de: 'Es ist dringend.', cloze: 'urgente' },
+
+    // Zeiten & Termine
+    { id: 'es-r073', topic: 'Zeiten', text: '¿Qué hora es?', de: 'Wie spät ist es?', cloze: 'Qué hora es' },
+    { id: 'es-r074', topic: 'Zeiten', text: 'Son las tres y media.', de: 'Es ist halb vier.', cloze: 'tres y media', hint: 'Achtung: „halb vier“ = las tres y media (3:30).' },
+    { id: 'es-r075', topic: 'Zeiten', text: 'Son las seis menos diez.', de: 'Es ist zehn vor sechs.', cloze: 'menos diez' },
+    { id: 'es-r076', topic: 'Zeiten', text: 'Abre de lunes a viernes.', de: 'Es hat montags bis freitags geöffnet.', cloze: 'de lunes a viernes', variants: ['Está abierto de lunes a viernes.'] },
+    { id: 'es-r077', topic: 'Zeiten', text: 'Nos vemos el sábado por la mañana.', de: 'Wir sehen uns am Samstagvormittag.', cloze: 'por la mañana' },
+    { id: 'es-r078', topic: 'Zeiten', text: 'Llegamos pasado mañana.', de: 'Wir kommen übermorgen an.', cloze: 'pasado mañana' },
+    { id: 'es-r079', topic: 'Zeiten', text: 'Ayer fuimos a la playa.', de: 'Gestern sind wir an den Strand gegangen.', cloze: 'fuimos', hint: 'Indefinido für abgeschlossene Ereignisse (ayer, el lunes, en 2020).' },
+    { id: 'es-r080', topic: 'Zeiten', text: 'De pequeño, iba mucho a la playa.', de: 'Als Kind bin ich oft an den Strand gegangen.', cloze: 'iba', variants: ['De niño, iba mucho a la playa.', 'Cuando era pequeño, iba mucho a la playa.'], hint: 'Imperfecto für Gewohnheiten in der Vergangenheit.' },
+    { id: 'es-r081', topic: 'Zeiten', text: 'Está cerrado por la tarde.', de: 'Nachmittags ist geschlossen.', cloze: 'por la tarde' },
+    { id: 'es-r082', topic: 'Zeiten', text: '¿Tienes tiempo esta tarde?', de: 'Hast du heute Nachmittag Zeit?', cloze: 'esta tarde' },
+  ],
+};

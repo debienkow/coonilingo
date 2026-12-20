@@ -1,0 +1,20 @@
+export type Lang = 'es' | 'en';
+
+export interface NoteSrc {
+  id: string;
+  text: string;
+  de: string;
+  cloze: string;
+  variants?: string[];
+  clozeVariants?: string[];
+  hint?: string;
+  topic: string;
+}
+
+export interface Pack {
+  id: string;
+  lang: Lang;
+  title: string;
+  version: number;
+  notes: NoteSrc[];
+}
